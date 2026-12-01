@@ -1,12 +1,27 @@
 using UnityEngine;
 
 /// <summary>
-/// 指定した地点が「影の中」かどうかを判定する。
-/// 全ての有効なライトについて、地点→ライトへRaycastし、
-/// 1つでも遮られずに届くライトがあれば「明るい」と判断する。
+/// Decides whether a point is "in shadow".
+/// It raycasts from the point to every enabled light; the point counts as lit
+/// when at least one light reaches it unobstructed.
 /// </summary>
 public static class ShadowUtility
 {
+    /// <summary>Layers that can block a light: everything except the player, the guards and the UI.</summary>
+    public static LayerMask DefaultOccluders()
+    {
+        int mask = Physics.DefaultRaycastLayers;
+
+        int player = LayerMask.NameToLayer("Player");
+        if (player >= 0) mask &= ~(1 << player);
+        int enemy = LayerMask.NameToLayer("Enemy");
+        if (enemy >= 0) mask &= ~(1 << enemy);
+        int ui = LayerMask.NameToLayer("UI");
+        if (ui >= 0) mask &= ~(1 << ui);
+
+        return mask;
+    }
+
     public static bool IsInShadow(Vector3 point, Light[] lights, LayerMask occluders)
     {
         foreach (var light in lights)
@@ -35,21 +50,21 @@ public static class ShadowUtility
             case LightType.Spot:
                 Vector3 toLight = light.transform.position - point;
                 distance = toLight.magnitude;
-                if (distance > light.range) return false;   // 光が届かない
+                if (distance > light.range) return false;   // Out of range
                 dirToLight = toLight / distance;
 
                 if (light.type == LightType.Spot)
                 {
                     float angle = Vector3.Angle(light.transform.forward, -dirToLight);
-                    if (angle > light.spotAngle * 0.5f) return false; // 円錐の外
+                    if (angle > light.spotAngle * 0.5f) return false; // Outside the cone
                 }
                 break;
 
             default:
-                return false; // Area等は今回は無視
+                return false; // Area lights are ignored for now
         }
 
-        // 遮蔽物に当たれば影、当たらなければ光が届いている
+        // Hit an occluder = shadow, no hit = light reaches the point
         bool blocked = Physics.Raycast(point, dirToLight, distance, occluders,
                                        QueryTriggerInteraction.Ignore);
         return !blocked;

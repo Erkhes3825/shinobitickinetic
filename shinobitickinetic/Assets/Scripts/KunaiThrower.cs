@@ -2,33 +2,33 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 画面中央(照準)に向けてクナイを投げる。プレイヤーにアタッチする。
-/// 出現位置は「プレイヤーの胸の高さ + 照準方向へ少し前」で計算するので、
-/// Muzzle(発射口)用のオブジェクトは不要。
+/// Throws a kunai toward the screen center (reticle). Attach it to the player.
+/// The spawn point is computed as "player chest height + a bit forward along the aim",
+/// so no muzzle object is needed.
 /// </summary>
 public class KunaiThrower : MonoBehaviour
 {
-    [Header("参照")]
+    [Header("References")]
     [SerializeField] Camera aimCamera;
     [SerializeField] Kunai kunaiPrefab;
 
-    [Header("出現位置")]
-    [SerializeField] float spawnHeight = 0.5f;     // プレイヤーの原点からの高さ(Capsuleは原点が中心なので0.5で胸あたり)
-    [SerializeField] float spawnForward = 0.8f;    // 照準方向へ、どれだけ前に出すか
-    [SerializeField] bool faceAimWhenThrowing = true;  // 投げるとき、照準の方向を向く
+    [Header("Spawn")]
+    [SerializeField] float spawnHeight = 0.5f;     // Height above the player origin (the capsule origin is its center, 0.5 is the chest)
+    [SerializeField] float spawnForward = 0.8f;    // How far forward along the aim direction to spawn it
+    [SerializeField] bool faceAimWhenThrowing = true;  // Face the aim direction when throwing
 
-    [Header("設定")]
+    [Header("Settings")]
     [SerializeField] float throwSpeed = 50f;
     [SerializeField] float cooldown = 0.4f;
     [SerializeField] float maxAimDistance = 60f;
-    [SerializeField] bool limitDownAngle = true;   // 下向きに、投げすぎないようにする
-    [SerializeField] float maxDownAngle = 10f;     // 下向きの上限(度)。手前の地面を狙っても、これ以上は下を向かない
-    [SerializeField] LayerMask aimMask = ~0;       // 照準と、クナイが当たる対象。Environment + Breakable(敵に当てるなら Enemy も)
+    [SerializeField] bool limitDownAngle = true;   // Never throw too far downward
+    [SerializeField] float maxDownAngle = 10f;     // Downward limit in degrees; aiming at the ground in front will not go past it
+    [SerializeField] LayerMask aimMask = ~0;       // Aim and hit layers. Environment + Breakable (add Enemy to hit guards)
 
-    [Header("デバッグ")]
-    [SerializeField] bool logThrowSource = true;   // 何のキー/ボタンで投げたかを、Consoleに表示する
+    [Header("Debug")]
+    [SerializeField] bool logThrowSource = true;   // Log which key/button threw the kunai
 
-    // 入力はコードで定義する(Inspectorに保存されて、割り当てが勝手に変わるのを防ぐため)
+    // Inputs are defined in code so inspector-saved bindings cannot drift
     readonly InputAction throwAction = new InputAction("Throw", InputActionType.Button);
 
     float nextThrowTime;
@@ -37,7 +37,7 @@ public class KunaiThrower : MonoBehaviour
     {
         if (aimCamera == null) aimCamera = Camera.main;
 
-        // 投げるボタン: マウス左クリック と ゲームパッドの右トリガー のみ
+        // Throw: left mouse click or gamepad right trigger only
         throwAction.AddBinding("<Mouse>/leftButton");
         throwAction.AddBinding("<Gamepad>/rightTrigger");
     }
@@ -57,32 +57,32 @@ public class KunaiThrower : MonoBehaviour
     void OnThrow(InputAction.CallbackContext ctx)
     {
         if (logThrowSource && ctx.control != null)
-            Debug.Log($"[KunaiThrower] 発射トリガー: {ctx.control.path}");
+            Debug.Log($"[KunaiThrower] Throw trigger: {ctx.control.path}");
 
         if (Time.time < nextThrowTime || kunaiPrefab == null || aimCamera == null) return;
-        if (Cursor.lockState != CursorLockMode.Locked) return;   // カーソル解除中は投げない
+        if (Cursor.lockState != CursorLockMode.Locked) return;   // Do not throw while the cursor is unlocked
         nextThrowTime = Time.time + cooldown;
 
-        // 自分(Playerレイヤー)は、狙いにも命中にも含めない(Aim Maskの設定ミス対策)。
-        // ただし Default レイヤーのままの場合は、壁まで除外してしまうので、何もしない
+        // Exclude the player's own layer from aiming and hits (guards against a bad aim mask).
+        // If it is still on Default, excluding it would also exclude walls, so do nothing
         int selfLayer = gameObject.layer;
         LayerMask mask = selfLayer == 0 ? aimMask : (LayerMask)(aimMask.value & ~(1 << selfLayer));
 
-        // 画面中央が指す点を求める
+        // Find the point the screen center points at
         Ray ray = aimCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         bool aimHit = Physics.Raycast(ray, out RaycastHit hit, maxAimDistance, mask, QueryTriggerInteraction.Ignore);
         Vector3 target = aimHit ? hit.point : ray.origin + ray.direction * maxAimDistance;
 
-        // 発射の基準点(プレイヤーの胸あたり)から、狙いの点へ向かう方向
+        // Direction from the spawn point (player chest) to the aim point
         Vector3 origin = transform.position + Vector3.up * spawnHeight;
         Vector3 toTarget = target - origin;
         Vector3 dir = toTarget.normalized;
 
-        // 狙いが背後や真横になってしまう場合(壁に近すぎる等)は、カメラの向きで投げる
+        // If the aim ends up behind or beside the player (standing next to a wall), throw along the camera
         if (toTarget.sqrMagnitude < 0.01f || Vector3.Dot(dir, ray.direction) < 0.3f)
             dir = ray.direction;
 
-        // 下向きすぎる場合は、手前の地面に刺さらないよう、角度を制限する
+        // Clamp steep downward aims so it does not stick into the ground in front
         float downAngleBefore = Mathf.Asin(Mathf.Clamp(-dir.y, -1f, 1f)) * Mathf.Rad2Deg;
         if (limitDownAngle && downAngleBefore > maxDownAngle)
         {
@@ -97,15 +97,15 @@ public class KunaiThrower : MonoBehaviour
         if (logThrowSource)
         {
             float downAngleAfter = Mathf.Asin(Mathf.Clamp(-dir.y, -1f, 1f)) * Mathf.Rad2Deg;
-            string aimName = aimHit ? hit.collider.name : "何もなし";
-            Debug.Log($"[KunaiThrower] 照準の先: {aimName} / 下向き {downAngleBefore:F1}° → {downAngleAfter:F1}°");
+            string aimName = aimHit ? hit.collider.name : "nothing";
+            Debug.Log($"[KunaiThrower] Aim target: {aimName} / downward {downAngleBefore:F1}° -> {downAngleAfter:F1}°");
         }
 
-        // 照準方向へ少し前に出す。ただし、目標が近いときは、目標を越えないようにする
+        // Spawn a bit forward along the aim, but never past a nearby target
         float forward = Mathf.Min(spawnForward, toTarget.magnitude * 0.5f);
         Vector3 spawnPos = origin + dir * forward;
 
-        // プレイヤーを、投げる方向(水平方向)へ向ける
+        // Turn the player toward the throw direction (horizontal)
         if (faceAimWhenThrowing)
         {
             Vector3 flat = new Vector3(dir.x, 0f, dir.z);
@@ -114,11 +114,17 @@ public class KunaiThrower : MonoBehaviour
         }
 
         Kunai k = Instantiate(kunaiPrefab, spawnPos, Quaternion.LookRotation(dir));
-        // 当たる対象は mask のレイヤーだけ(自分の体には、当たらない)
+        // Only layers in the mask are hit (never the caster)
         k.Launch(dir * throwSpeed, mask);
     }
 
-    // 選択中に、クナイの出現位置の目安(黄色い球)を表示する
+    /// <summary>True when the throw cooldown is over (used by the HUD).</summary>
+    public bool ThrowReady => Time.time >= nextThrowTime;
+
+    /// <summary>Seconds left on the throw cooldown (used by the HUD).</summary>
+    public float ThrowCooldown => Mathf.Max(0f, nextThrowTime - Time.time);
+
+    // Yellow sphere showing the spawn point when selected
     void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.yellow;

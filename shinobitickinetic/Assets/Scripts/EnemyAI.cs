@@ -3,33 +3,34 @@ using UnityEngine.AI;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// 懐中電灯を持つ巡回敵。
-/// 「視界内 + 遮蔽物なし + プレイヤーが光の中」で警戒度が上がり、
-/// 影の中にいれば至近距離まで気づかれない。
+/// Patrolling guard with a flashlight.
+/// Awareness rises when the player is inside the view cone, unobstructed and lit,
+/// and the player stays hidden in shadow until very close.
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
 public class EnemyAI : MonoBehaviour
 {
     enum State { Patrol, Suspicious, Chase, Search }
 
-    [Header("参照")]
+    [Header("References")]
     [SerializeField] Transform player;
-    [SerializeField] Transform eyes;              // 目の位置。懐中電灯(Spot Light)もここに付ける
+    [SerializeField] Transform eyes;              // Eye position. The flashlight (Spot Light) is attached here too
     [SerializeField] Transform[] waypoints;
-    [SerializeField] Renderer statusRenderer;     // 状態を色で表示する(任意)
+    [SerializeField] GuardAnimator visuals;       // Ninja body: shows the state as a color (optional)
+    [SerializeField] Renderer statusRenderer;     // Capsule fallback when there is no ninja body
 
-    [Header("視界")]
+    [Header("Vision")]
     [SerializeField] float viewDistance = 12f;
-    [SerializeField] float viewAngle = 70f;       // 全角。Spot Lightの角度と合わせる
-    [SerializeField] float shadowDetectRange = 2f; // 影の中でもこの距離以内なら気づく
-    [SerializeField] LayerMask occluderMask;      // 遮蔽物。空(0)なら自動(地形の全レイヤー)
+    [SerializeField] float viewAngle = 70f;       // Full angle. Match the Spot Light angle
+    [SerializeField] float shadowDetectRange = 2f; // Spots the player this close even inside shadow
+    [SerializeField] LayerMask occluderMask;      // Occluders. When 0 this is filled automatically (all terrain layers)
 
-    [Header("警戒度")]
-    [SerializeField] float gainPerSecond = 1.0f;  // 近いほど最大2倍まで加速
+    [Header("Awareness")]
+    [SerializeField] float gainPerSecond = 1.0f;  // Up to 2x faster when close
     [SerializeField] float decayPerSecond = 0.4f;
     [SerializeField] float suspiciousThreshold = 0.3f;
 
-    [Header("移動")]
+    [Header("Movement")]
     [SerializeField] float patrolSpeed = 2f;
     [SerializeField] float chaseSpeed = 5f;
     [SerializeField] float waitAtWaypoint = 1.5f;
@@ -41,34 +42,30 @@ public class EnemyAI : MonoBehaviour
 
     NavMeshAgent agent;
     State state = State.Patrol;
-    float awareness;          // 0〜1
+    float awareness;          // 0..1
     float timer;
     float lostTimer;
     int waypointIndex;
     Vector3 lastKnownPos;
 
+    /// <summary>0..1 awareness of the player (used by the HUD).</summary>
+    public float Awareness => awareness;
+
+    /// <summary>True while this guard is actively chasing (used by the HUD).</summary>
+    public bool IsChasing => state == State.Chase;
+
+    /// <summary>True while this guard is suspicious or searching (used by the HUD).</summary>
+    public bool IsSuspicious => state == State.Suspicious || state == State.Search;
+
     void Awake()
     {
         agent = GetComponent<NavMeshAgent>();
         if (eyes == null) eyes = transform;
-        if (occluderMask.value == 0) occluderMask = BuildAutoOccluderMask();
+        // Unset means the shared rule: everything except the player, the guards and the UI
+        if (occluderMask.value == 0) occluderMask = ShadowUtility.DefaultOccluders();
     }
 
-    // 未設定なら「地形になりうるレイヤー全部」を遮蔽物として扱う。
-    // プレイヤーや敵自身のコライダーは、当たっても遮蔽物とみなさない(HasLineOfSight 側で除外)。
-    static LayerMask BuildAutoOccluderMask()
-    {
-        int mask = Physics.DefaultRaycastLayers;
-        int ui = LayerMask.NameToLayer("UI");
-        if (ui >= 0) mask &= ~(1 << ui);
-        int playerLayer = LayerMask.NameToLayer("Player");
-        if (playerLayer >= 0) mask &= ~(1 << playerLayer);
-        int enemy = LayerMask.NameToLayer("Enemy");
-        if (enemy >= 0) mask &= ~(1 << enemy);
-        return mask;
-    }
-
-    /// <summary>視線が地形に遮られていないか。自分とプレイヤー自身の体は無視する。</summary>
+    /// <summary>True when the view line is not blocked by terrain. Ignores both bodies.</summary>
     bool HasLineOfSight(Vector3 from, Vector3 to)
     {
         Vector3 delta = to - from;
@@ -83,8 +80,8 @@ public class EnemyAI : MonoBehaviour
             if (c == null || c.transform == null) continue;
 
             Transform t = c.transform;
-            if (t == transform || t.IsChildOf(transform)) continue;                 // 自分の体
-            if (player != null && (t == player || t.IsChildOf(player))) continue;   // プレイヤー自身
+            if (t == transform || t.IsChildOf(transform)) continue;                 // Own body
+            if (player != null && (t == player || t.IsChildOf(player))) continue;   // The player
             return false;
         }
 
@@ -99,13 +96,13 @@ public class EnemyAI : MonoBehaviour
     void OnEnable() { BreakableLight.Broken += OnLightBroken; }
     void OnDisable() { BreakableLight.Broken -= OnLightBroken; }
 
-    // ライトが壊れた音を聞いたら、その場所を調べに行く
+    // Investigate the noise of a broken light
     void OnLightBroken(Vector3 pos, float radius)
     {
-        if (state == State.Chase) return;                       // 追跡中は無視
+        if (state == State.Chase) return;                       // Ignore while chasing
         if (Vector3.Distance(transform.position, pos) > radius) return;
 
-        // 壊れた位置がNavMesh外でも歩ける近くの点へ補正する
+        // Snap the broken light's position to a walkable point if it is off the NavMesh
         if (!NavMesh.SamplePosition(pos, out NavMeshHit navHit, 4f, NavMesh.AllAreas)) return;
 
         lastKnownPos = navHit.position;
@@ -128,25 +125,25 @@ public class EnemyAI : MonoBehaviour
         UpdateStatusColor();
     }
 
-    // ---------- 視界判定 ----------
+    // ---------- Vision ----------
     bool CanSeePlayer(out float dist)
     {
         dist = float.MaxValue;
         if (player == null) return false;
 
         Vector3 eyePos = eyes.position;
-        Vector3 target = player.position + Vector3.up * 1.0f; // 胸の高さ
+        Vector3 target = player.position + Vector3.up * 1.0f; // Chest height
         Vector3 to = target - eyePos;
         dist = to.magnitude;
 
         if (dist > viewDistance) return false;
         if (Vector3.Angle(eyes.forward, to) > viewAngle * 0.5f) return false;
 
-        // 壁などで視線が遮られていないか
+        // Check the line of sight is not blocked by walls
         if (!HasLineOfSight(eyePos, target))
             return false;
 
-        // 影の中なら、至近距離でない限り見えない
+        // Inside shadow the player is invisible unless very close
         bool inShadow = ShadowUtility.IsInShadow(target, LightRegistry.All, occluderMask);
         if (inShadow && dist > shadowDetectRange) return false;
 
@@ -168,7 +165,7 @@ public class EnemyAI : MonoBehaviour
         awareness = Mathf.Clamp01(awareness);
     }
 
-    // ---------- 各状態 ----------
+    // ---------- States ----------
     void EnterPatrol()
     {
         state = State.Patrol;
@@ -204,7 +201,7 @@ public class EnemyAI : MonoBehaviour
     void EnterSuspicious()
     {
         state = State.Suspicious;
-        agent.isStopped = true;   // 立ち止まって怪しい方向を見る
+        agent.isStopped = true;   // Stop and look at the suspicious direction
     }
 
     void TickSuspicious()
@@ -273,30 +270,31 @@ public class EnemyAI : MonoBehaviour
 
     void Caught()
     {
-        // すでにゲームが終わっている場合は、何もしない(毎フレーム呼ばれるため)
+        // Do nothing once the game is over (called every frame)
         if (GameManager.Instance != null && !GameManager.Instance.IsPlaying) return;
 
-        Debug.Log("見つかった!");
+        Debug.Log("Spotted!");
         if (GameManager.Instance != null)
             GameManager.Instance.Lose("CAUGHT!");
         else
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);   // 保険
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);   // Safety net
     }
 
     void UpdateStatusColor()
     {
-        if (statusRenderer == null) return;
         Color c = state switch
         {
             State.Patrol => Color.white,
             State.Suspicious => Color.yellow,
             State.Chase => Color.red,
-            _ => new Color(1f, 0.55f, 0f), // Search: オレンジ
+            _ => new Color(1f, 0.55f, 0f), // Search: orange
         };
-        statusRenderer.material.color = c;
+
+        if (visuals != null) visuals.SetStateColor(c);                        // Ninja body
+        else if (statusRenderer != null) statusRenderer.material.color = c;   // Primitive capsule
     }
 
-    // Sceneビューで視界を確認するためのギズモ
+    // Gizmo to inspect the view cone in the Scene view
     void OnDrawGizmosSelected()
     {
         Transform e = eyes != null ? eyes : transform;

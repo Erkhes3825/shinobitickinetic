@@ -3,45 +3,45 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 忍者プレイヤーの統合コントローラ。
-/// 移動 / ジャンプ / ロックオン / 瞬身ダッシュ / 変わり身の術 / カーソル固定を担当する。
-/// (影渡りは ShadowStepAbility、クナイは KunaiThrower が別に担当)
-/// 入力は Input System を使用する。
+/// Main controller for the ninja player.
+/// Handles movement / jump / lock-on / teleport dash / substitution jutsu / cursor lock.
+/// (Shadow Step lives in ShadowStepAbility and kunai in KunaiThrower)
+/// Uses the Input System package.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class ShinobiPlayerController : MonoBehaviour
 {
-    [Header("基本移動設定")]
+    [Header("Basic movement")]
     [SerializeField] private float moveSpeed = 8.0f;
     [SerializeField] private float rotationSpeed = 15.0f;
     [SerializeField] private float gravity = -20.0f;
     [SerializeField] private float jumpHeight = 2.0f;
 
-    [Header("ロックオン設定")]
+    [Header("Lock-on")]
     [SerializeField] private float lockOnRange = 25.0f;
-    [SerializeField] private LayerMask enemyLayer;   // 敵のレイヤー(例: Enemy)を設定
+    [SerializeField] private LayerMask enemyLayer;   // Set the enemy layer (e.g. Enemy)
     private Transform currentTarget;
 
-    [Header("瞬身ダッシュ設定")]
+    [Header("Teleport dash")]
     [SerializeField] private float dashSpeed = 40.0f;
     [SerializeField] private float dashStoppingDistance = 2.0f;
-    [SerializeField] private float dashMaxDuration = 1.5f;   // 壁に阻まれても必ず終わる安全装置
+    [SerializeField] private float dashMaxDuration = 1.5f;   // Safety net so the dash always ends, even against a wall
     private bool isDashing = false;
 
-    [Header("変わり身の術設定")]
-    [SerializeField] private GameObject logPrefab;   // 丸太のプレハブ(未割り当てでも動作します)
+    [Header("Substitution jutsu")]
+    [SerializeField] private GameObject logPrefab;   // Log prefab (works even when unassigned)
     [SerializeField] private float substitutionDistance = 3.0f;
     [SerializeField] private float slowMotionDuration = 1.0f;
 
-    [Header("カメラ・カーソル")]
-    [SerializeField] private Transform cameraTransform;   // 空なら Main Camera を自動取得
-    [SerializeField] private bool lockCursor = true;      // マウスでカメラを回すため固定する
+    [Header("Camera and cursor")]
+    [SerializeField] private Transform cameraTransform;   // When empty the Main Camera is used
+    [SerializeField] private bool lockCursor = true;      // Lock the cursor so the mouse rotates the camera
 
     private CharacterController controller;
     private float verticalVelocity;
     private Coroutine slowMotionCoroutine;
 
-    // --- 入力(キーボード / マウス / ゲームパッド) ---
+    // --- Input (keyboard / mouse / gamepad) ---
     private readonly InputAction moveAction = new InputAction("Move", InputActionType.Value);
     private readonly InputAction jumpAction = new InputAction("Jump", InputActionType.Button);
     private readonly InputAction lockOnAction = new InputAction("LockOn", InputActionType.Button);
@@ -95,7 +95,7 @@ public class ShinobiPlayerController : MonoBehaviour
 
         isDashing = false;
 
-        // スローモーション中に無効化/シーン再読み込みされても、時間が遅いままにならないようにする
+        // Ensure time is not left slowed if disabled or reloaded during slow motion
         if (slowMotionCoroutine != null)
         {
             Time.timeScale = 1.0f;
@@ -114,35 +114,34 @@ public class ShinobiPlayerController : MonoBehaviour
 
     private void Update()
     {
+        // The title screen and the pause menu own the game while one is open
+        // (no warping, no movement).
+        if (PauseMenu.IsOpen || TitleScreen.IsOpen) return;
+
         HandleCursor();
         HandleLockOnInput();
 
-        if (isDashing) return; // ダッシュ中は通常の移動入力をスキップ
+        if (isDashing) return; // Skip normal movement while dashing
 
         HandleSubstitutionInput();
         HandleDashInput();
         HandleMovement();
     }
 
-    // --- 0. カーソル固定(Escで解除、ゲーム画面クリックで再固定) ---
+    // --- 0. Cursor lock (the pause menu releases it, clicking the game view locks it again) ---
     private void HandleCursor()
     {
         if (!lockCursor) return;
 
-        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
-        else if (Cursor.lockState != CursorLockMode.Locked
-                 && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+        if (Cursor.lockState != CursorLockMode.Locked
+            && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
         {
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
     }
 
-    // --- 1. ロックオン機能 ---
+    // --- 1. Lock-on ---
     private void HandleLockOnInput()
     {
         if (!lockOnAction.WasPressedThisFrame()) return;
@@ -153,8 +152,8 @@ public class ShinobiPlayerController : MonoBehaviour
         }
         else
         {
-            currentTarget = null; // 解除
-            Debug.Log("ロックオン解除");
+            currentTarget = null; // release
+            Debug.Log("Lock-on released");
         }
     }
 
@@ -162,7 +161,7 @@ public class ShinobiPlayerController : MonoBehaviour
     {
         if (enemyLayer.value == 0)
         {
-            Debug.LogWarning("Enemy Layer が未設定です。敵のレイヤーを、Inspectorの Enemy Layer に設定してください。");
+            Debug.LogWarning("Enemy Layer is not set. Assign the enemy layer to Enemy Layer in the Inspector.");
             return;
         }
 
@@ -183,11 +182,11 @@ public class ShinobiPlayerController : MonoBehaviour
         if (closestEnemy != null)
         {
             currentTarget = closestEnemy;
-            Debug.Log($"ロックオン完了: {currentTarget.name}");
+            Debug.Log($"Locked on: {currentTarget.name}");
         }
     }
 
-    // --- 2. 瞬身ダッシュ(チャクラダッシュ) ---
+    // --- 2. Teleport dash ---
     private void HandleDashInput()
     {
         if (dashAction.WasPressedThisFrame() && currentTarget != null && !isDashing)
@@ -205,12 +204,12 @@ public class ShinobiPlayerController : MonoBehaviour
         while (currentTarget != null && elapsed < dashMaxDuration)
         {
             Vector3 direction = currentTarget.position - transform.position;
-            direction.y = 0; // 高さは並行移動
+            direction.y = 0; // Keep the height level
             float distance = direction.magnitude;
 
             if (distance <= dashStoppingDistance) break;
 
-            // 敵へ向かって回転&高速移動
+            // Turn toward the enemy and dash at high speed
             transform.rotation = Quaternion.Slerp(transform.rotation,
                 Quaternion.LookRotation(direction), Time.deltaTime * rotationSpeed);
             controller.Move(direction.normalized * dashSpeed * Time.deltaTime);
@@ -222,7 +221,7 @@ public class ShinobiPlayerController : MonoBehaviour
         isDashing = false;
     }
 
-    // --- 3. 変わり身の術 ---
+    // --- 3. Substitution jutsu ---
     private void HandleSubstitutionInput()
     {
         if (substituteAction.WasPressedThisFrame())
@@ -233,13 +232,13 @@ public class ShinobiPlayerController : MonoBehaviour
 
     private void PerformSubstitution()
     {
-        // 1. 現在位置に丸太を生成(あれば)
+        // 1. Spawn the log at the current position (when assigned)
         if (logPrefab != null)
         {
             Instantiate(logPrefab, transform.position, transform.rotation);
         }
 
-        // 2. 移動先を計算(ロックオン中は敵の背後、なければ自分の後ろ)
+        // 2. Pick the destination (behind the locked enemy, else behind the player)
         Vector3 destination;
         Quaternion rotation = transform.rotation;
 
@@ -260,10 +259,10 @@ public class ShinobiPlayerController : MonoBehaviour
         controller.enabled = true;
         verticalVelocity = 0f;
 
-        // 3. 一時的なスローモーション演出(連打しても重ならないようにする)
+        // 3. Brief slow-motion flourish (never stacked by mashing)
         if (slowMotionCoroutine != null) StopCoroutine(slowMotionCoroutine);
         slowMotionCoroutine = StartCoroutine(SlowMotionRoutine());
-        Debug.Log("変わり身の術 発動!");
+        Debug.Log("Substitution jutsu!");
     }
 
     private IEnumerator SlowMotionRoutine()
@@ -274,7 +273,7 @@ public class ShinobiPlayerController : MonoBehaviour
         slowMotionCoroutine = null;
     }
 
-    // --- 4. 通常移動 & 重力処理 ---
+    // --- 4. Normal movement and gravity ---
     private void HandleMovement()
     {
         bool isGrounded = controller.isGrounded;
@@ -290,11 +289,11 @@ public class ShinobiPlayerController : MonoBehaviour
 
         if (inputDir.magnitude >= 0.1f)
         {
-            // カメラの向き基準で移動ベクトルを作成
+            // Build the move vector relative to the camera
             float targetAngle = Mathf.Atan2(inputDir.x, inputDir.z) * Mathf.Rad2Deg + GetCameraYaw();
             Vector3 moveDir = Quaternion.Euler(0f, targetAngle, 0f) * Vector3.forward;
 
-            // ロックオン中でなければ進行方向を向く
+            // Face the travel direction unless locked on
             if (currentTarget == null)
             {
                 Quaternion targetRotation = Quaternion.Euler(0f, targetAngle, 0f);
@@ -302,10 +301,12 @@ public class ShinobiPlayerController : MonoBehaviour
                                                       Time.deltaTime * rotationSpeed);
             }
 
-            horizontalVelocity = moveDir.normalized * (moveSpeed * inputDir.magnitude);
+            horizontalVelocity = currentTarget == null
+                ? ForwardMove(targetAngle, moveSpeed * inputDir.magnitude)
+                : moveDir.normalized * (moveSpeed * inputDir.magnitude);
         }
 
-        // ロックオン中の敵の方向を向く
+        // Face the locked enemy
         if (currentTarget != null)
         {
             Vector3 lookDir = currentTarget.position - transform.position;
@@ -317,13 +318,13 @@ public class ShinobiPlayerController : MonoBehaviour
             }
         }
 
-        // ジャンプ
+        // Jump
         if (isGrounded && jumpAction.WasPressedThisFrame())
         {
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
         }
 
-        // 重力適用(水平と垂直を1回の Move にまとめて、接地判定を安定させる)
+        // Apply gravity (horizontal and vertical in one Move keeps grounding stable)
         verticalVelocity += gravity * Time.deltaTime;
         Vector3 velocity = horizontalVelocity + Vector3.up * verticalVelocity;
         controller.Move(velocity * Time.deltaTime);
@@ -336,12 +337,36 @@ public class ShinobiPlayerController : MonoBehaviour
         return cameraTransform != null ? cameraTransform.eulerAngles.y : 0f;
     }
 
-    /// <summary>ワープ後などに落下速度をリセットしたいとき用(ShadowStepAbilityから呼ばれる)。</summary>
+    /// <summary>Resets the fall speed after a warp (called by ShadowStepAbility).</summary>
     public void ResetVerticalVelocity() => verticalVelocity = 0f;
+
+    /// <summary>True while an enemy is locked on (used by the HUD).</summary>
+    public bool HasLockOnTarget => currentTarget != null;
+
+    /// <summary>Base move speed, aligned with the animation to avoid foot sliding.</summary>
+    public float MoveSpeed => moveSpeed;
+
+    /// <summary>Aligns the base move speed with the measured animation speed (used by StageBuilder / ShinobiLocomotion).</summary>
+    public void SetMoveSpeed(float speed) => moveSpeed = Mathf.Max(0.1f, speed);
+
+    // Move along the body's facing. Moving straight along the input direction makes
+    // the character slide sideways while turning, so movement follows the facing.
+    private Vector3 ForwardMove(float targetAngle, float speed)
+    {
+        Vector3 forward = transform.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
+        forward.Normalize();
+
+        // Full speed when facing ahead, slowed down on sharp turns so it can pivot
+        float misalignment = Mathf.Abs(Mathf.DeltaAngle(transform.rotation.eulerAngles.y, targetAngle));
+        float alignment = Mathf.Lerp(0.3f, 1f, Mathf.Clamp01(1f - (misalignment - 20f) / 100f));
+        return forward * (speed * alignment);
+    }
 
     private void OnDrawGizmosSelected()
     {
-        // 開発用にロックオン範囲を赤い線で視覚化
+        // Dev aid: draw the lock-on range as a red wire sphere
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(transform.position, lockOnRange);
     }

@@ -3,21 +3,21 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// 壊せる照明(街灯・ランタンなど)。ルートオブジェクトに付ける。
-/// Break()が呼ばれると明滅して消灯し、周囲の敵に「音」を通知する。
+/// Breakable light source (street lamp, lantern, ...). Attach it to the root object.
+/// Break() makes it flicker, go dark, and alert nearby guards with a "noise".
 /// </summary>
 public class BreakableLight : MonoBehaviour
 {
-    /// <summary>ライトが壊れたときの通知(位置, 音の届く半径)。敵が購読する。</summary>
+    /// <summary>Raised when the light breaks (position, noise radius). Guards subscribe.</summary>
     public static event Action<Vector3, float> Broken;
 
-    [Header("対象(空なら子から自動取得)")]
+    [Header("Targets (auto-filled from children when empty)")]
     [SerializeField] Light[] lights;
-    [SerializeField] Renderer[] glowRenderers;   // 電球の見た目(発光を消す)
-    [SerializeField] ParticleSystem sparks;      // 火花(任意)
+    [SerializeField] Renderer[] glowRenderers;   // Bulb visuals (emission is switched off)
+    [SerializeField] ParticleSystem sparks;      // Sparks (optional)
 
-    [Header("設定")]
-    [SerializeField] float noiseRadius = 15f;    // 敵に聞こえる距離
+    [Header("Settings")]
+    [SerializeField] float noiseRadius = 15f;    // Distance the noise reaches guards
     [SerializeField] float flickerTime = 0.25f;
 
     public bool IsBroken { get; private set; }
@@ -31,7 +31,7 @@ public class BreakableLight : MonoBehaviour
             lights = GetComponentsInChildren<Light>();
     }
 
-    [ContextMenu("テスト: 壊す")]   // 再生中、Inspectorのコンポーネント右クリックから実行できる
+    [ContextMenu("Test: Break")]   // Also runnable from the component context menu in Play mode
     public void Break()
     {
         if (IsBroken) return;
@@ -47,7 +47,7 @@ public class BreakableLight : MonoBehaviour
         float t = 0f;
         while (t < flickerTime)
         {
-            bool on = Mathf.FloorToInt(t / 0.05f) % 2 == 0; // 0.05秒ごとにON/OFF
+            bool on = Mathf.FloorToInt(t / 0.05f) % 2 == 0; // Toggle on/off every 0.05 s
             foreach (var l in lights) if (l != null) l.enabled = on;
             t += Time.deltaTime;
             yield return null;

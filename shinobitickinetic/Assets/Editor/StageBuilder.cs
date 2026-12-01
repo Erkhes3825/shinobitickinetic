@@ -11,13 +11,13 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// ステージ生成ツール。
-/// メニューの「Tools > Shinobi > Build Stage 01」から実行すると、
-/// GameScene を元に新しいシーン Stage01 を作り、夜の忍び込みステージを組み立てる。
-/// - 南の路地(スタート) → 中庭 → 物陰の多い路地 → 門を抜けた先のゴール
-/// - 壊せる街灯(BreakableLight)を光源&影のポイントとして配置
-/// - 巡回する敵(EnemyAI)を3体、視界・懐中電灯・NavMesh付きで配置
-/// - 最後に NavMesh をベイクして保存し、Build Settings に登録する
+/// Stage generation tool.
+/// Running it from the menu "Tools > Shinobi > Build Stage 01" copies
+/// GameScene into a new Stage01 scene and builds the night stealth level.
+/// - South alley (start) -> courtyard -> cover-filled alley -> goal past the gate
+/// - Breakable street lamps (BreakableLight) as light sources and shadow spots
+/// - Three patrolling guards (EnemyAI) with vision, flashlight and NavMesh
+/// - Finally bakes the NavMesh, saves the scene and adds it to Build Settings
 /// </summary>
 public static class StageBuilder
 {
@@ -27,9 +27,9 @@ public static class StageBuilder
 
     const int EnvLayer = 6;      // Environment
     const int EnemyLayer = 8;    // Enemy
-    const int BreakableLayer = 9; // Breakable(壊せるライトなど)
+    const int BreakableLayer = 9; // Breakable (breakable lights etc.)
 
-    // 元シーンにある仮のオブジェクト(この名前のルートは消してから組み直す)
+    // Placeholder objects in the source scene (roots with these names are deleted and rebuilt)
     static readonly string[] PlaceholderNames =
     {
         "Ground", "Cube", "Cube (1)", "Cube (2)", "Goal", "Enemy Dummy",
@@ -43,22 +43,22 @@ public static class StageBuilder
 
         if (!File.Exists(SourceScene))
         {
-            EditorUtility.DisplayDialog("Stage Builder", $"元になるシーンが見つかりません:\n{SourceScene}", "OK");
+            EditorUtility.DisplayDialog("Stage Builder", $"Source scene not found:\n{SourceScene}", "OK");
             return;
         }
 
-        // --- 1. GameScene を Stage01 として複製して開く(元シーンはそのまま残す) ---
+        // --- 1. Copy GameScene to Stage01 and open it (the source scene is left untouched) ---
         var scene = EditorSceneManager.OpenScene(SourceScene, OpenSceneMode.Single);
         if (File.Exists(StageScene)) AssetDatabase.DeleteAsset(StageScene);
         if (!EditorSceneManager.SaveScene(scene, StageScene))
         {
-            Debug.LogError("[StageBuilder] Stage01 の保存に失敗しました。");
+            Debug.LogError("[StageBuilder] Failed to save Stage01.");
             return;
         }
 
         var materials = StageMaterials.Create();
 
-        // --- 2. 仮のジオメトリを消す ---
+        // --- 2. Remove the placeholder geometry ---
         foreach (var root in scene.GetRootGameObjects())
         {
             bool isPlaceholder = System.Array.IndexOf(PlaceholderNames, root.name) >= 0
@@ -66,14 +66,14 @@ public static class StageBuilder
             if (isPlaceholder) Object.DestroyImmediate(root);
         }
 
-        // --- 3. ステージ本体 ---
+        // --- 3. Stage body ---
         var stage = new GameObject("Stage");
         var geometry = new GameObject("Geometry").transform;
         geometry.SetParent(stage.transform, false);
 
         var player = Object.FindFirstObjectByType<ShinobiPlayerController>();
         if (player == null)
-            Debug.LogWarning("[StageBuilder] ShinobiPlayerController が見つかりません。敵の視界ターゲットが未設定になります。");
+            Debug.LogWarning("[StageBuilder] ShinobiPlayerController not found. Guard vision targets stay unset.");
         else
         {
             ConfigureShadowStep(player);
@@ -90,22 +90,22 @@ public static class StageBuilder
         BuildGuards(stage.transform, player, materials);
         BuildGoal(stage.transform, materials);
 
-        // --- 4. 夜の雰囲気とカメラ構図 ---
+        // --- 4. Night mood and camera framing ---
         ApplyAtmosphere();
         ConfigureAimCamera();
 
-        // --- 5. NavMesh をベイク ---
+        // --- 5. Bake the NavMesh ---
         var surface = stage.AddComponent<NavMeshSurface>();
         surface.collectObjects = CollectObjects.All;
         surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
         surface.layerMask = 1 << EnvLayer;
         surface.BuildNavMesh();
 
-        // ベイク後に敵をNavMeshへ乗せる(位置のスナップ)
+        // Snap guards onto the NavMesh after baking
         foreach (var guard in Object.FindObjectsByType<EnemyAI>(FindObjectsSortMode.None))
             SnapToNavMesh(guard.gameObject);
 
-        // --- 6. 保存 & Build Settings へ ---
+        // --- 6. Save and add to Build Settings ---
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, StageScene);
         AssetDatabase.SaveAssets();
@@ -116,12 +116,12 @@ public static class StageBuilder
 
         int lamps = Object.FindObjectsByType<BreakableLight>(FindObjectsSortMode.None).Length;
         int guards = Object.FindObjectsByType<EnemyAI>(FindObjectsSortMode.None).Length;
-        Debug.Log($"[StageBuilder] Stage01 を生成しました (街灯 {lamps} / 敵 {guards} / NavMesh ベイク済み)。" +
-                  " そのまま Play で確認できます。");
+        Debug.Log($"[StageBuilder] Stage01 built (lamps {lamps} / guards {guards} / NavMesh baked)." +
+                  " Press Play to try it.");
     }
 
     // ------------------------------------------------------------------
-    // 地形
+    // Terrain
     // ------------------------------------------------------------------
     static void BuildGround(Transform parent, StageMaterials.Mats m)
     {
@@ -133,19 +133,19 @@ public static class StageBuilder
         ground.layer = EnvLayer;
         ground.GetComponent<Renderer>().sharedMaterial = m.Ground;
 
-        // 中央の街道(見た目だけ。一段だけ盛る)
+        // Central road (visual only, one slab high)
         Box(parent, "Main Road", new Vector3(0f, 0.02f, -3f), new Vector3(11f, 0.04f, 58f), m.Road);
         Box(parent, "Compound Ground", new Vector3(0f, 0.025f, 25.5f), new Vector3(33f, 0.03f, 10f), m.Road);
     }
 
     static void BuildStreet(Transform geo, Transform stage, StageMaterials.Mats m)
     {
-        // 開始地点の細い路地 (z: -32 .. -14)
+        // Narrow starting alley (z: -32 .. -14)
         Box(geo, "Street West Wall", new Vector3(-7.5f, 2.5f, -24f), new Vector3(1f, 5f, 20f), m.Wall);
         Box(geo, "Street East Wall", new Vector3(7.5f, 2.5f, -24f), new Vector3(1f, 5f, 20f), m.Wall);
         Box(geo, "Street South Wall", new Vector3(0f, 2.5f, -34f), new Vector3(16f, 5f, 1f), m.Wall);
 
-        // 影を作る物陰
+        // Cover that casts shadows
         Crate(geo, new Vector3(-4.6f, -25f), m);
         Crate(geo, new Vector3(-4.6f, -25f), m, true);
         Crate(geo, new Vector3(4.5f, -22f), m);
@@ -157,13 +157,13 @@ public static class StageBuilder
 
     static void BuildCourtyard(Transform geo, Transform stage, StageMaterials.Mats m)
     {
-        // 中庭 (x: -12 .. 12, z: -14 .. 6) を囲う建物
+        // Buildings enclosing the courtyard (x: -12 .. 12, z: -14 .. 6)
         Box(geo, "West Building", new Vector3(-15f, 3f, -4f), new Vector3(6f, 6f, 20f), m.Wall);
         Box(geo, "East Building", new Vector3(15f, 3f, -4f), new Vector3(6f, 6f, 20f), m.Wall);
         Box(geo, "North West Block", new Vector3(-14f, 2.5f, 8f), new Vector3(8f, 5f, 4f), m.Wall);
         Box(geo, "North East Block", new Vector3(14f, 2.5f, 8f), new Vector3(8f, 5f, 4f), m.Wall);
 
-        // 中庭の低い遮蔽物と木箱
+        // Low cover and crates in the courtyard
         Box(geo, "Low Wall", new Vector3(0f, 0.9f, -2f), new Vector3(7f, 1.8f, 0.6f), m.Wall);
         Crate(geo, new Vector3(-6f, -6f), m);
         Crate(geo, new Vector3(-6f, -6f), m, true);
@@ -177,7 +177,7 @@ public static class StageBuilder
 
     static void BuildAlley(Transform geo, Transform stage, StageMaterials.Mats m)
     {
-        // 物陰の多い路地 (x: -10 .. 10, z: 10 .. 20)
+        // Cover-heavy alley (x: -10 .. 10, z: 10 .. 20)
         Box(geo, "Alley West Building", new Vector3(-14f, 3f, 15f), new Vector3(8f, 6f, 10f), m.Wall);
         Box(geo, "Alley East Building", new Vector3(14f, 3f, 15f), new Vector3(8f, 6f, 10f), m.Wall);
 
@@ -192,16 +192,16 @@ public static class StageBuilder
 
     static void BuildGoalCompound(Transform geo, Transform stage, StageMaterials.Mats m)
     {
-        // 門 (z = 20 / 中央 x -5 .. 5 が通路)
+        // Gate (z = 20, passage at x -5 .. 5)
         Box(geo, "Gate Wall West", new Vector3(-11.5f, 2.5f, 20f), new Vector3(13f, 5f, 1f), m.Wall);
         Box(geo, "Gate Wall East", new Vector3(11.5f, 2.5f, 20f), new Vector3(13f, 5f, 1f), m.Wall);
 
-        // ゴールの境内
+        // Goal compound
         Box(geo, "Compound West Wall", new Vector3(-17f, 2.5f, 25.5f), new Vector3(2f, 5f, 11f), m.Wall);
         Box(geo, "Compound East Wall", new Vector3(17f, 2.5f, 25.5f), new Vector3(2f, 5f, 11f), m.Wall);
         Box(geo, "Compound Back Wall", new Vector3(0f, 2.5f, 31f), new Vector3(35f, 5f, 1f), m.Wall);
 
-        // 鳥居と石段
+        // Torii gate and stone steps
         Box(geo, "Torii Pillar L", new Vector3(-2.2f, 2.2f, 28.5f), new Vector3(0.45f, 4.4f, 0.45f), m.Wall);
         Box(geo, "Torii Pillar R", new Vector3(2.2f, 2.2f, 28.5f), new Vector3(0.45f, 4.4f, 0.45f), m.Wall);
         Box(geo, "Torii Lintel", new Vector3(0f, 4.5f, 28.5f), new Vector3(5.6f, 0.5f, 0.5f), m.Wall);
@@ -217,7 +217,7 @@ public static class StageBuilder
     }
 
     // ------------------------------------------------------------------
-    // 敵
+    // Guards
     // ------------------------------------------------------------------
     static void BuildGuards(Transform stage, ShinobiPlayerController player, StageMaterials.Mats m)
     {
@@ -226,25 +226,28 @@ public static class StageBuilder
         var waypointRoot = new GameObject("Waypoints").transform;
         waypointRoot.SetParent(stage, false);
 
-        BuildGuard(guards, waypointRoot, player, m, "Guard A (Courtyard)", new Vector3(0f, 1f, -6f), new Vector2[]
+        // One lookup of the shared cast look for the whole guard squad
+        var look = CastLook.Load();
+
+        BuildGuard(guards, waypointRoot, player, m, look, "Guard A (Courtyard)", new Vector3(0f, 1f, -6f), new Vector2[]
         {
             new Vector2(0f, -11f), new Vector2(8f, -4f), new Vector2(0f, 3f), new Vector2(-8f, -4f),
-        }, 9f);   // 最初の敵: 視界を短くして、屋外でも避けやすい
+        }, 9f);   // First guard: shorter vision, easier to avoid outdoors
 
-        BuildGuard(guards, waypointRoot, player, m, "Guard B (Alley)", new Vector3(0f, 1f, 12f), new Vector2[]
+        BuildGuard(guards, waypointRoot, player, m, look, "Guard B (Alley)", new Vector3(0f, 1f, 12f), new Vector2[]
         {
             new Vector2(-6f, 12f), new Vector2(6f, 13f), new Vector2(6f, 18f), new Vector2(-6f, 17f),
-        }, 11f);  // 中盤: 標準
+        }, 11f);  // Mid level: standard
 
-        BuildGuard(guards, waypointRoot, player, m, "Guard C (Compound)", new Vector3(0f, 1f, 23f), new Vector2[]
+        BuildGuard(guards, waypointRoot, player, m, look, "Guard C (Compound)", new Vector3(0f, 1f, 23f), new Vector2[]
         {
             new Vector2(0f, 23f), new Vector2(10f, 27f), new Vector2(-10f, 27f),
-        }, 13f);  // 最後の敵: 一番長い視界
+        }, 13f);  // Last guard: longest vision
     }
 
     static void BuildGuard(Transform parent, Transform waypointRoot, ShinobiPlayerController player,
-                           StageMaterials.Mats m, string name, Vector3 spawn, Vector2[] patrol,
-                           float viewDistance)
+                           StageMaterials.Mats m, CastLook look, string name, Vector3 spawn,
+                           Vector2[] patrol, float viewDistance)
     {
         var guard = GameObject.CreatePrimitive(PrimitiveType.Capsule);
         guard.name = name;
@@ -258,7 +261,7 @@ public static class StageBuilder
         body.radius = 0.5f;
         body.center = Vector3.zero;
 
-        // 目 & 懐中電灯
+        // Eyes and flashlight
         var eyes = new GameObject("Eyes").transform;
         eyes.SetParent(guard.transform, false);
         eyes.localPosition = new Vector3(0f, 0.55f, 0.15f);
@@ -269,13 +272,13 @@ public static class StageBuilder
         light.type = LightType.Spot;
         light.color = new Color(1f, 0.93f, 0.78f);
         light.intensity = 5f;
-        light.range = viewDistance + 1f;   // 見える距離より少し先まで照らす
+        light.range = viewDistance + 1f;   // Reach slightly beyond the vision distance
         light.spotAngle = 70f;
         light.innerSpotAngle = 42f;
         light.shadows = LightShadows.Soft;
         flashlight.AddComponent<UniversalAdditionalLightData>();
 
-        // EnemyAI は RequireComponent(NavMeshAgent) なので、追加すると NavMeshAgent も付く
+        // EnemyAI requires NavMeshAgent, so adding it also adds the agent
         var ai = guard.AddComponent<EnemyAI>();
 
         var agent = guard.GetComponent<UnityEngine.AI.NavMeshAgent>();
@@ -286,6 +289,10 @@ public static class StageBuilder
         agent.height = 2f;
         agent.baseOffset = 1f;
         agent.stoppingDistance = 0.4f;
+
+        // Same voxel ninja as the player. The capsule stays as the hidden parent that carries
+        // the collider, the agent and every EnemyAI decision.
+        ApplyGuardBody(guard, name, look);
 
         var wpRoot = new GameObject(name + " Waypoints").transform;
         wpRoot.SetParent(waypointRoot, false);
@@ -307,15 +314,81 @@ public static class StageBuilder
         for (int i = 0; i < points.Count; i++)
             wps.GetArrayElementAtIndex(i).objectReferenceValue = points[i];
         so.FindProperty("occluderMask").intValue = 1 << EnvLayer;
+        // State colour: painted on the ninja body, or on the capsule when no model was found
         so.FindProperty("statusRenderer").objectReferenceValue = guard.GetComponent<Renderer>();
+        so.FindProperty("visuals").objectReferenceValue = guard.GetComponentInChildren<GuardAnimator>();
         so.FindProperty("viewDistance").floatValue = viewDistance;
         so.FindProperty("viewAngle").floatValue = 70f;
         so.FindProperty("shadowDetectRange").floatValue = 2f;
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    // Stage01 の地形はすべて Environment レイヤーなので、影渡りのマスクを生成時に明示しておく。
-    // (GameScene に保存されているマスク値を Stage01 がそのまま引き継がないようにするため)
+    // Everything the cast shares: one model, one controller and one set of measured clip
+    // speeds, resolved once per stage build instead of once per guard.
+    class CastLook
+    {
+        public GameObject Model;
+        public LocomotionClips Clips;
+        public RuntimeAnimatorController Controller;
+        public float WalkSpeed = -1f;   // Measured on the first guard body that uses this look
+        public float RunSpeed = -1f;
+
+        private readonly Dictionary<Material, Material> guardMaterials = new Dictionary<Material, Material>();
+
+        /// <summary>Crimson variant of a part material, shared by the whole squad.</summary>
+        public Material GuardMaterial(Material source)
+        {
+            if (guardMaterials.TryGetValue(source, out var variant)) return variant;
+
+            variant = LoadOrCreateGuardMaterial(source);
+            guardMaterials[source] = variant;
+            return variant;
+        }
+
+        public static CastLook Load()
+        {
+            var look = new CastLook
+            {
+                Model = FindPlayerModel(),
+                Clips = CollectLocomotionClips(),
+            };
+
+            if (look.Model != null)
+            {
+                look.Controller =
+                    AssetDatabase.LoadAssetAtPath<AnimatorController>(LocomotionControllerPath) ??
+                    BuildLocomotionController(look.Clips);
+            }
+
+            return look;
+        }
+    }
+
+    // Give a guard the same ninja body as the player, with the shared locomotion controller.
+    // Only the visuals change: the capsule keeps the collider and the agent, and GuardAnimator
+    // just reads the agent's velocity, so patrol, vision and chase stay exactly as they were.
+    static void ApplyGuardBody(GameObject guard, string label, CastLook look)
+    {
+        if (look.Model == null) return;   // No model asset: the capsule stays visible
+
+        var body = CreateBodyModel(guard.transform, look.Model, label + " Body");
+        ApplyGuardLook(body, look);
+        var animator = EnsureHumanoidAnimator(body, look.Model, "guard");
+        animator.runtimeAnimatorController = look.Controller;
+
+        // The clips are identical for every guard, so they are measured once
+        if (look.WalkSpeed < 0f)
+        {
+            look.WalkSpeed = MeasureClipGroundSpeed(animator, look.Clips.Walk);
+            look.RunSpeed = MeasureClipGroundSpeed(animator, look.Clips.Run);
+        }
+
+        var driver = body.AddComponent<GuardAnimator>();
+        driver.SetGroundSpeeds(look.WalkSpeed, look.RunSpeed);
+    }
+
+    // All Stage01 terrain is on the Environment layer, so set the Shadow Step masks explicitly.
+    // (so Stage01 does not inherit stale mask values saved in GameScene)
     static void ConfigureShadowStep(ShinobiPlayerController player)
     {
         var shadowStep = player.GetComponent<ShadowStepAbility>();
@@ -329,8 +402,8 @@ public static class StageBuilder
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    // クナイの狙い/当たり判定は Environment + Breakable。
-    // (GameScene 側の値に依存せず、街灯の電球に当たるようにする)
+    // Kunai aiming/hit layers are Environment + Breakable.
+    // (independent of GameScene so it can hit lamp bulbs)
     static void ConfigureKunaiThrower(ShinobiPlayerController player)
     {
         var thrower = player.GetComponent<KunaiThrower>();
@@ -343,21 +416,43 @@ public static class StageBuilder
     }
 
     // ------------------------------------------------------------------
-    // プレイヤーの見た目 (Mixamo 等のヒューマノイド / 無ければプリミティブ)
+    // Player visual (voxel ninja driven by humanoid clips, or a primitive ninja)
     // ------------------------------------------------------------------
 
-    // Mixamo から落とした FBX はここへ入れる(サブフォルダ可)。
-    //   キャラクター : With Skin でダウンロードしたスキン付きの FBX
-    //   モーション   : Without Skin でダウンロードした FBX。ファイル名に
-    //                  Idle / Walk / Run / Jump を含めると自動で割り当てる
-    // PlayerVisual.prefab を置いた場合はそちらを優先する。
+    // Player visual: the Asset Store model "3D Voxel Model - Ninja Character".
+    // Its own file ships a T-pose only (no locomotion clips), so the Mixamo clips in
+    // PlayerModelFolder still drive it: the voxel rig is Humanoid, and humanoid clips
+    // retarget onto any humanoid skeleton.
+    const string VoxelNinjaPrefab = "Assets/Ninja Character/Prefabs/Ninja.prefab";
+    const string VoxelNinjaModel = "Assets/Ninja Character/Models/Ninja_Tpose.dae";
+    const float PlayerModelYaw = 0f;   // The model's own forward; 180 if it runs backwards
+
+    // Put FBX files downloaded from Mixamo here (subfolders are fine).
+    //   Character : the skinned FBX downloaded with "With Skin"
+    //   Motion    : an FBX downloaded with "Without Skin". When the file name
+    //               contains Idle / Walk / Run / Jump it is assigned automatically
+    // PlayerVisual.prefab takes priority when present.
     const string PlayerModelFolder = "Assets/Character/Player";
     const string PlayerVisualPrefab = PlayerModelFolder + "/PlayerVisual.prefab";
-    const float PlayerHeight = 1.78f;   // プリミティブの忍者と同じ身長
+    const float PlayerHeight = 1.78f;   // Same height as the primitive ninja
 
-    // ShinobiLocomotion と共有するパラメータ名(クリップごとの再生倍率)
+    // Parameter names shared with ShinobiLocomotion (per-clip playback rate)
     const string WalkPlaybackParameter = "WalkPlayback";
     const string RunPlaybackParameter = "RunPlayback";
+
+    // Playback rate of the run clip at full speed (matches ShinobiLocomotion's default)
+    const float RunPlaybackAtFullSpeed = 1.0f;
+
+    // The controller shared by the player and by every guard (built once per stage build)
+    const string LocomotionControllerPath = PlayerModelFolder + "/PlayerAnimator.controller";
+
+    // Guards wear a warm crimson variant of every part material, so the squad reads apart from
+    // the player at a glance. GuardAnimator's state colour paints on top of these, and its
+    // patrol state leaves them exactly as they are. Values are a multiplier on the texture.
+    const string GuardMaterialFolder = "Assets/GuardMaterials";
+    static readonly Color GuardTint = new Color(0.95f, 0.45f, 0.35f);
+    static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    static readonly int ColorId = Shader.PropertyToID("_Color");
 
     struct LocomotionClips
     {
@@ -366,25 +461,28 @@ public static class StageBuilder
 
     static void BuildPlayerVisual(ShinobiPlayerController player, StageMaterials.Mats m)
     {
-        ConfigureMixamoImports();   // Humanoid・ループ設定を揃える(既に正しければ何もしない)
+        ConfigureMixamoImports();   // Normalize Humanoid/loop settings (no-op when already correct)
 
         var model = FindPlayerModel();
         if (model == null)
         {
             BuildShinobiBody(player, m);
-            Debug.Log($"[StageBuilder] プレイヤーのモデルが無いのでプリミティブの忍者で組みました。" +
-                      $" Mixamo の FBX を {PlayerModelFolder} に入れて再生成すると差し替わります。");
+            Debug.Log($"[StageBuilder] No player model found, so a primitive ninja was built." +
+                      $" Drop Mixamo FBX files into {PlayerModelFolder} and rebuild to replace it.");
             return;
         }
 
-        BuildMixamoBody(player, model);
-        Debug.Log($"[StageBuilder] プレイヤーのモデルを使用: {AssetDatabase.GetAssetPath(model)}");
+        BuildPlayerBody(player, model);
+        Debug.Log($"[StageBuilder] Using player model: {AssetDatabase.GetAssetPath(model)}");
     }
 
-    // PlayerVisual.prefab があればそれ。無ければフォルダ内で「メッシュを持つ FBX」を
-    // キャラクターとみなす(スキン無しのモーション FBX にはメッシュが入らない)。
+    // Prefer the voxel ninja, then PlayerVisual.prefab. Otherwise pick the FBX in the
+    // folder that has a mesh (motion-only FBX files without a skin contain no mesh).
     static GameObject FindPlayerModel()
     {
+        var ninja = AssetDatabase.LoadAssetAtPath<GameObject>(VoxelNinjaPrefab);
+        if (ninja != null) return ninja;
+
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerVisualPrefab);
         if (prefab != null) return prefab;
         if (!AssetDatabase.IsValidFolder(PlayerModelFolder)) return null;
@@ -412,40 +510,112 @@ public static class StageBuilder
         return false;
     }
 
-    static void BuildMixamoBody(ShinobiPlayerController player, GameObject modelAsset)
+    // Instantiate the ninja body under a character root and fit it to the capsule there.
+    // The placeholder primitive is hidden; the capsule keeps handling collision.
+    static GameObject CreateBodyModel(Transform root, GameObject modelAsset, string bodyName)
     {
-        var root = player.transform;
-
-        // 元のカプセルの見た目だけ消す(CharacterController / CapsuleCollider は残す)
+        // Hide the original capsule visuals (CharacterController / CapsuleCollider stay)
         foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
             r.enabled = false;
 
         var model = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset, root);
-        model.name = "Shinobi Body";
-        model.transform.localPosition = new Vector3(0f, FeetOffset(root), 0f);   // Mixamo は原点=足元
-        model.transform.localRotation = Quaternion.identity;                    // Mixamo は +Z 向き
+        model.name = bodyName;
+        model.transform.localPosition = new Vector3(0f, FeetOffset(root), 0f);   // Model origins sit at the feet
+        model.transform.localRotation = Quaternion.Euler(0f, PlayerModelYaw, 0f);
         model.transform.localScale = Vector3.one;
-        SetLayerRecursively(model, player.gameObject.layer);
+        SetLayerRecursively(model, root.gameObject.layer);
 
-        // 体のコライダーは外す(当たり判定は元のカプセルのまま)
+        // Body colliders would block movement and sight; the capsule handles collision
         foreach (var collider in model.GetComponentsInChildren<Collider>(true))
             Object.DestroyImmediate(collider);
 
-        WarnIfUntextured(model);
         FitModel(model.transform, root.position.y + FeetOffset(root), PlayerHeight);
+        return model;
+    }
 
-        var clips = CollectLocomotionClips();
+    // The clips are humanoid, so the model needs a Humanoid Avatar to be driven by them.
+    // A skinned FBX carries its own; the voxel ninja prefab is a variant of its model and
+    // has none (its file has no clips), so its Avatar is read from the model file.
+    // Swap every part material of the body for its crimson guard variant.
+    static void ApplyGuardLook(GameObject body, CastLook look)
+    {
+        foreach (var renderer in body.GetComponentsInChildren<Renderer>(true))
+        {
+            var materials = renderer.sharedMaterials;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                if (materials[i] == null) continue;
+
+                var variant = look.GuardMaterial(materials[i]);
+                if (variant != null) materials[i] = variant;
+            }
+            renderer.sharedMaterials = materials;
+        }
+    }
+
+    // A crimson copy of one part material, saved as an asset so the tint survives a scene reload.
+    // Existing variants are reused, so the folder is created once and then left alone.
+    static Material LoadOrCreateGuardMaterial(Material source)
+    {
+        if (!AssetDatabase.IsValidFolder(GuardMaterialFolder) &&
+            string.IsNullOrEmpty(AssetDatabase.CreateFolder("Assets", "GuardMaterials")))
+            return null;   // Could not create the folder: keep the original material
+
+        string path = $"{GuardMaterialFolder}/{SafeFileName(source.name)}.mat";
+        var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing != null)
+        {
+            // Keep a saved variant in step with GuardTint, so changing the colour is enough
+            if (existing.HasProperty(BaseColorId) && existing.GetColor(BaseColorId) != GuardTint)
+            {
+                existing.SetColor(BaseColorId, GuardTint);
+                EditorUtility.SetDirty(existing);
+            }
+            return existing;
+        }
+
+        var material = new Material(source) { name = source.name + " (Guard)" };
+        if (material.HasProperty(BaseColorId)) material.SetColor(BaseColorId, GuardTint);
+        else if (material.HasProperty(ColorId)) material.SetColor(ColorId, GuardTint);
+
+        AssetDatabase.CreateAsset(material, path);
+        return material;
+    }
+
+    static string SafeFileName(string name)
+    {
+        foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+        return string.IsNullOrEmpty(name) ? "Guard" : name;
+    }
+
+    static Animator EnsureHumanoidAnimator(GameObject model, GameObject modelAsset, string owner)
+    {
         var animator = model.GetComponent<Animator>();
         if (animator == null) animator = model.GetComponentInChildren<Animator>();
+        if (animator == null) animator = model.AddComponent<Animator>();
 
-        if (animator == null && (clips.Idle != null || clips.Walk != null || clips.Run != null))
-            animator = model.AddComponent<Animator>();
-
-        if (animator == null)
+        if (animator.avatar == null)
         {
-            Debug.LogWarning("[StageBuilder] プレイヤーモデルに Animator が無いので T ポーズのまま表示されます。");
-            return;
+            string modelPath = AssetDatabase.GetAssetPath(modelAsset);
+            if (modelPath == VoxelNinjaPrefab) modelPath = VoxelNinjaModel;
+
+            animator.avatar = LoadHumanoidAvatar(modelPath);
+            if (animator.avatar == null)
+                Debug.LogWarning($"[StageBuilder] The {owner} model has no Humanoid Avatar, " +
+                                  "so the humanoid clips cannot drive it.");
         }
+
+        animator.applyRootMotion = false;   // The controller / NavMeshAgent drives the movement
+        return animator;
+    }
+
+    static void BuildPlayerBody(ShinobiPlayerController player, GameObject modelAsset)
+    {
+        var model = CreateBodyModel(player.transform, modelAsset, "Shinobi Body");
+        WarnIfUntextured(model);
+
+        var clips = CollectLocomotionClips();
+        var animator = EnsureHumanoidAnimator(model, modelAsset, "player");
 
         if (animator.runtimeAnimatorController == null &&
             (clips.Idle != null || clips.Walk != null || clips.Run != null))
@@ -453,71 +623,89 @@ public static class StageBuilder
             animator.runtimeAnimatorController = BuildLocomotionController(clips);
         }
 
-        animator.applyRootMotion = false;   // 移動は ShinobiPlayerController が行う
-
-        // Animator が子オブジェクトに付いているモデルでも、その Animator と同じ場所に
-        // ドライバーを置く(別オブジェクトに付けると空の Animator が増えて動かなくなる)
+        // Even when the Animator sits on a child object, put the driver on that same object
+        // (a separate object would add an empty Animator and break the animation)
         var driver = animator.GetComponent<ShinobiLocomotion>();
         if (driver == null) driver = animator.gameObject.AddComponent<ShinobiLocomotion>();
 
-        // クリップが等倍で進む速度は推測せずにアニメーションから実測する
+        // Measure each clip's ground speed from the animation instead of guessing
         float walkSpeed = MeasureClipGroundSpeed(animator, clips.Walk);
         float runSpeed = MeasureClipGroundSpeed(animator, clips.Run);
         driver.SetGroundSpeeds(walkSpeed, runSpeed);
 
-        Debug.Log($"[StageBuilder] ロコモーション  idle={Describe(clips.Idle)} " +
+        // A run cannot be slower than a walk, so such a measurement is unusable
+        bool runSpeedIsCredible = runSpeed > 0.5f && (walkSpeed < 0.1f || runSpeed > walkSpeed * 1.15f);
+        float runForAlignment = runSpeedIsCredible ? runSpeed : Mathf.Max(walkSpeed * 2.6f, 3f);
+        if (!runSpeedIsCredible)
+            Debug.LogWarning($"[StageBuilder] Run clip measured {runSpeed:F2} m/s (walk {walkSpeed:F2}), " +
+                             $"which cannot be right. A run of {runForAlignment:F2} m/s is assumed instead.");
+
+        // Running faster than the run clip allows makes the legs spin and look like sliding.
+        // The base move speed is aligned to "run clip at 1x x 1.1", both raised and lowered,
+        // so a value an earlier bad measurement lowered is restored too.
+        float aligned = Mathf.Clamp(runForAlignment * RunPlaybackAtFullSpeed, 1.5f, 8f);
+        if (Mathf.Abs(player.MoveSpeed - aligned) > 0.05f)
+        {
+            Debug.Log($"[StageBuilder] Foot-slide fix: move speed {player.MoveSpeed:F2} -> {aligned:F2} m/s " +
+                      $"(run clip at 1x is {runForAlignment:F2} m/s x {RunPlaybackAtFullSpeed:F2})");
+            player.SetMoveSpeed(aligned);
+        }
+
+        Debug.Log($"[StageBuilder] Locomotion  idle={Describe(clips.Idle)} " +
                   $"walk={Describe(clips.Walk, walkSpeed)} run={Describe(clips.Run, runSpeed)} " +
                   $"air={Describe(clips.Air)}");
     }
 
     static string Describe(AnimationClip clip, float speed = -1f)
     {
-        if (clip == null) return "なし";
+        if (clip == null) return "none";
         if (speed < 0f) return $"{clip.name}(humanoid={clip.humanMotion})";
-        return $"{clip.name}(humanoid={clip.humanMotion}, 等倍 {speed:F2}m/s)";
+        return $"{clip.name}(humanoid={clip.humanMotion}, 1x {speed:F2} m/s)";
     }
 
-    // クリップが等倍で地面を進む速度を実測する。
-    // ルートモーションが焼かれていればそれを、無ければ「接地中の足が後ろへ流れる速さ」を使う。
+    // Measure the ground speed of a clip at 1x playback, in metres per second of the fitted body.
+    // The stride is measured from the pose, relative to the hips. A Mixamo clip's root motion
+    // belongs to the clip's own skeleton; retargeting keeps the joint angles but not the stride
+    // length, and this model's proportions differ, so averageSpeed overstates the distance the
+    // feet really cover. Summing the planted foot's travel over one cycle gives the true stride.
     static float MeasureClipGroundSpeed(Animator animator, AnimationClip clip)
     {
         if (animator == null || clip == null || clip.length < 0.05f) return 0f;
-        if (clip.humanMotion == false) return 0f;   // Humanoid として解釈できないクリップ
+        if (clip.humanMotion == false) return 0f;   // Clip cannot be read as Humanoid
 
-        // ルートモーション付きのクリップは、その移動速度がそのまま地面の速度
+        // Root motion is authored in the model's own space, so the fit-to-capsule scale applies
+        float modelScale = Mathf.Abs(animator.transform.lossyScale.x);
+        if (modelScale < 0.01f) modelScale = 1f;
+
         float rootSpeed = new Vector2(clip.averageSpeed.x, clip.averageSpeed.z).magnitude;
-        if (rootSpeed > 0.1f) return rootSpeed;
+        float rootFallback = rootSpeed > 0.2f && rootSpeed < 12f ? rootSpeed * modelScale : 0f;
 
         var root = animator.transform;
-        var left = FindFoot(root, "left");
-        var right = FindFoot(root, "right");
-        if (left == null || right == null) return 0f;
-        if (AnimationMode.InAnimationMode()) return 0f;
+        var left = ShinobiLocomotion.FindFoot(root, animator, "left");
+        var right = ShinobiLocomotion.FindFoot(root, animator, "right");
+        var hips = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.Hips) : null;
+        if (left == null || right == null || hips == null || AnimationMode.InAnimationMode())
+            return rootFallback;
 
-        const int samples = 30;
+        Vector3 forward = root.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f) forward = Vector3.forward;
+        forward.Normalize();
+
+        int samples = Mathf.Clamp(Mathf.RoundToInt(clip.length * 60f), 12, 180);
         float dt = clip.length / samples;
-        var speeds = new List<float>();
+        var leftTrack = new List<Vector3>(samples + 1);
+        var rightTrack = new List<Vector3>(samples + 1);
 
         AnimationMode.StartAnimationMode();
         try
         {
-            AnimationMode.SampleAnimationClip(animator.gameObject, clip, 0f);
-            Vector3 prevLeft = ToRoot(root, left.position);
-            Vector3 prevRight = ToRoot(root, right.position);
-
-            for (int i = 1; i <= samples; i++)
+            for (int i = 0; i <= samples; i++)
             {
                 AnimationMode.SampleAnimationClip(animator.gameObject, clip, Mathf.Min(i * dt, clip.length));
-                Vector3 l = ToRoot(root, left.position);
-                Vector3 r = ToRoot(root, right.position);
-
-                // 低い方(接地している側)の足は、キャラクターの前進ぶんだけ後ろへ流れる
-                bool leftStance = l.y < r.y;
-                float backward = -((leftStance ? l.z - prevLeft.z : r.z - prevRight.z)) / dt;
-                if (backward > 0.1f) speeds.Add(backward);   // 振り出し中の足は負になるので除く
-
-                prevLeft = l;
-                prevRight = r;
+                // Relative to the hips, so the clip's own root motion is not counted as a step
+                leftTrack.Add(left.position - hips.position);
+                rightTrack.Add(right.position - hips.position);
             }
         }
         finally
@@ -525,28 +713,70 @@ public static class StageBuilder
             AnimationMode.StopAnimationMode();
         }
 
-        if (speeds.Count == 0) return 0f;
+        // The lowest foot height in the cycle is the ground; a foot is planted while it
+        // stays near it. During a run's flight phase both feet leave the band.
+        float lowest = float.MaxValue;
+        float highest = float.MinValue;
+        for (int i = 0; i < leftTrack.Count; i++)
+        {
+            lowest = Mathf.Min(lowest, Mathf.Min(leftTrack[i].y, rightTrack[i].y));
+            highest = Mathf.Max(highest, Mathf.Max(leftTrack[i].y, rightTrack[i].y));
+        }
+        float contactHeight = lowest + Mathf.Clamp((highest - lowest) * 0.15f, 0.02f, 0.06f);
 
-        speeds.Sort();
-        float measured = speeds[speeds.Count / 2];   // 中央値(接地中の値だけが残る)
-        return measured > 0.2f && measured < 15f ? measured : 0f;
+        // While a foot is planted the body travels the distance the foot slides backwards over
+        // the hips. Net displacement per contiguous stance ignores the hip sway inside a step,
+        // so totalMetres / totalStanceSeconds is the clip's ground speed at 1x.
+        float metres = 0f;
+        float stanceSeconds = 0f;
+        for (int foot = 0; foot < 2; foot++)
+        {
+            var track = foot == 0 ? leftTrack : rightTrack;
+            int start = -1;
+            for (int i = 0; i <= samples; i++)
+            {
+                bool onGround = i < samples
+                    ? track[i].y <= contactHeight && track[i + 1].y <= contactHeight
+                    : false;
+
+                if (onGround && start < 0) start = i;
+                if (!onGround && start >= 0)
+                {
+                    int frames = i - start;
+                    if (frames >= 3)
+                    {
+                        float travel = -Vector3.Dot(track[i] - track[start], forward);
+                        if (travel > 0.01f)
+                        {
+                            metres += travel;
+                            stanceSeconds += frames * dt;
+                        }
+                    }
+                    start = -1;
+                }
+            }
+        }
+
+        // A usable measurement needs a real stance phase with some travel in it
+        if (stanceSeconds < 0.05f || metres < 0.05f) return rootFallback;
+
+        float measured = metres / stanceSeconds;
+        return measured > 0.2f && measured < 12f ? measured : rootFallback;
     }
 
-    static Vector3 ToRoot(Transform root, Vector3 worldPosition) => root.InverseTransformPoint(worldPosition);
-
-    static Transform FindFoot(Transform root, string side)
+    static Avatar LoadHumanoidAvatar(string path)
     {
-        string wanted = side + "foot";
-        foreach (var child in root.GetComponentsInChildren<Transform>())
+        if (string.IsNullOrEmpty(path)) return null;
+        foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(path))
         {
-            string name = child.name.ToLowerInvariant().Replace(":", "").Replace("_", "").Replace(" ", "");
-            if (name.EndsWith(wanted)) return child;   // mixamorig:LeftFoot など
+            var avatar = asset as Avatar;
+            if (avatar != null && avatar.isHuman) return avatar;
         }
         return null;
     }
 
-    // Mixamo の FBX は既定だと Generic で入り、アバターが共有できない。
-    // Humanoid とループ設定をここで揃えておく(既に正しければ再インポートしない)。
+    // Mixamo FBX files default to Generic, so the avatar cannot be shared.
+    // Normalize Humanoid and loop settings here (no reimport when already correct).
     static void ConfigureMixamoImports()
     {
         if (!AssetDatabase.IsValidFolder(PlayerModelFolder)) return;
@@ -567,8 +797,8 @@ public static class StageBuilder
                 dirty = true;
             }
 
-            // マテリアルと埋め込みテクスチャは Unity のインポーターに展開させる
-            // (Materials/ にマテリアル、<モデル名>.fbm に埋め込みテクスチャが出る)
+            // Let the Unity importer extract materials and embedded textures
+            // (materials in Materials/, embedded textures in <model>.fbm)
             if (importer.materialLocation != ModelImporterMaterialLocation.External)
             {
                 importer.materialLocation = ModelImporterMaterialLocation.External;
@@ -592,7 +822,7 @@ public static class StageBuilder
         }
     }
 
-    // ファイル名(とクリップ名)から Idle / Walk / Run / Jump・Fall を拾う。
+    // Pick Idle / Walk / Run / Jump or Fall from the file name (and clip name).
     static LocomotionClips CollectLocomotionClips()
     {
         var result = new LocomotionClips();
@@ -608,6 +838,11 @@ public static class StageBuilder
                 var clip = asset as AnimationClip;
                 if (clip == null || clip.length < 0.05f) continue;
 
+                // The importer also publishes a transient __preview__ copy of every clip. It must
+                // never end up in the controller (or in the measurement): its root motion differs
+                // from the real clip, which made the run measure 2.89 m/s instead of 3.95 m/s.
+                if (clip.name.StartsWith("__preview__")) continue;
+
                 string key = file + " " + clip.name.ToLowerInvariant();
                 if (result.Idle == null && key.Contains("idle")) result.Idle = clip;
                 else if (result.Walk == null && key.Contains("walk")) result.Walk = clip;
@@ -618,14 +853,14 @@ public static class StageBuilder
         return result;
     }
 
-    // Speed で Idle → Walk → Run を切り替えるコントローラを作る。
-    // Walk / Run はそれぞれ専用の再生倍率パラメータを持ち、ShinobiLocomotion が
-    // 「実際の移動速度 ÷ そのクリップが等倍で進む速度」を書き込むので、
-    // 歩きも走りも足が地面を蹴る速度に一致する(足の滑り対策)。
-    // Grounded で空中のステートへ、Dashing は ShinobiLocomotion が書き込むだけ。
+    // Build a controller that switches Idle -> Walk -> Run on Speed (gait: 0=idle, 0.5=walk, 1=full run).
+    // Walk and Run each own a playback-rate parameter; ShinobiLocomotion writes
+    // "actual move speed / the clip's ground speed at 1x" into it, so the feet
+    // push the ground at the speed the body travels (foot-slide fix).
+    // Grounded switches to the air state; Dashing is only written by ShinobiLocomotion.
     static RuntimeAnimatorController BuildLocomotionController(LocomotionClips clips)
     {
-        string controllerPath = PlayerModelFolder + "/PlayerAnimator.controller";
+        string controllerPath = LocomotionControllerPath;
         if (AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath) != null)
             AssetDatabase.DeleteAsset(controllerPath);
 
@@ -649,13 +884,13 @@ public static class StageBuilder
 
         if (ground.Count == 0)
         {
-            AssetDatabase.SaveAssets();   // クリップが無ければ空のコントローラ
+            AssetDatabase.SaveAssets();   // Empty controller when there are no clips
             return controller;
         }
 
         machine.defaultState = idle ?? walk ?? run;
 
-        // 待機 ↔ 移動
+        // Idle <-> moving
         if (idle != null)
         {
             var moving = walk ?? run;
@@ -666,21 +901,21 @@ public static class StageBuilder
             }
         }
 
-        // 歩き ↔ 走り
+        // Walk <-> run
         if (walk != null && run != null)
         {
             Connect(walk, run, 0.15f, AnimatorConditionMode.Greater, 0.6f, "Speed");
             Connect(run, walk, 0.15f, AnimatorConditionMode.Less, 0.55f, "Speed");
         }
 
-        // 空中
+        // Air
         if (clips.Air != null)
         {
             var air = AddState(machine, "Air", clips.Air);
             foreach (var state in ground)
                 Connect(state, air, 0.12f, AnimatorConditionMode.IfNot, 0f, "Grounded");
 
-            // 着地してから戻る(Grounded を条件に入れないと Air に入った瞬間に戻ってしまう)
+            // Only return after landing (without Grounded it leaves Air instantly)
             if (run != null)
                 ConnectWhileGrounded(air, run, 0.12f, AnimatorConditionMode.Greater, 0.6f, "Speed");
             if (idle != null)
@@ -715,7 +950,7 @@ public static class StageBuilder
         transition.AddCondition(mode, threshold, parameter);
     }
 
-    // 空中から接地ステートへ戻る用(Grounded が true のときだけ)
+    // Air -> ground states (only while Grounded is true)
     static void ConnectWhileGrounded(AnimatorState from, AnimatorState to, float duration,
                                      AnimatorConditionMode mode, float threshold, string parameter)
     {
@@ -726,7 +961,7 @@ public static class StageBuilder
         transition.AddCondition(mode, threshold, parameter);
     }
 
-    // 条件は Grounded だけ(速度が中間のときの受け皿)
+    // Grounded only (fallback for intermediate speeds)
     static void ConnectWhileGrounded(AnimatorState from, AnimatorState to, float duration)
     {
         var transition = from.AddTransition(to);
@@ -735,8 +970,8 @@ public static class StageBuilder
         transition.AddCondition(AnimatorConditionMode.If, 0f, "Grounded");
     }
 
-    // モデルのスケールを身長に合わせ、足元をプレイヤーの足元へ接地させる。
-    // (pivot が腰にあるモデルでも浮き/埋まりが出ないようにする)
+    // Scale the model to the target height and plant its feet on the player's feet.
+    // (prevents floating/sinking even when the pivot is at the hips)
     static void FitModel(Transform model, float worldFeetY, float targetHeight)
     {
         var renderers = model.GetComponentsInChildren<Renderer>();
@@ -747,7 +982,7 @@ public static class StageBuilder
         if (height > 0.05f && (height < targetHeight * 0.9f || height > targetHeight * 1.1f))
             model.localScale *= targetHeight / height;
 
-        bounds = GetBounds(renderers);   // スケール後の再計算
+        bounds = GetBounds(renderers);   // Recompute after scaling
         model.localPosition += Vector3.up * (worldFeetY - bounds.min.y);
     }
 
@@ -759,8 +994,8 @@ public static class StageBuilder
         return bounds;
     }
 
-    // マテリアルとテクスチャは Unity のモデルインポーターが展開する設定にしてあるので、
-    // ここでは「本当にテクスチャが付いているか」だけを確認する(付いていなければ警告)。
+    // Materials and textures are extracted by the Unity model importer, so this
+    // only checks that a texture is really assigned (and warns otherwise).
     static void WarnIfUntextured(GameObject model)
     {
         foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
@@ -774,9 +1009,9 @@ public static class StageBuilder
                     (material.HasProperty("_MainTex") && material.GetTexture("_MainTex") != null);
                 if (hasTexture) continue;
 
-                Debug.LogWarning($"[StageBuilder] {renderer.name} のマテリアル '{material.name}' にテクスチャがありません。" +
-                                 $" {PlayerModelFolder} のモデルを選び、Inspector の Materials タブで" +
-                                 $" Extract Materials / Extract Textures を確認してください。");
+                Debug.LogWarning($"[StageBuilder] Material '{material.name}' on {renderer.name} has no texture." +
+                                 $" Select the model in {PlayerModelFolder} and check the Materials tab" +
+                                 $" (Extract Materials / Extract Textures).");
             }
         }
     }
@@ -788,22 +1023,22 @@ public static class StageBuilder
             SetLayerRecursively(((Transform)child).gameObject, layer);
     }
 
-    // プレイヤーの仮カプセル(Unity標準メッシュ)を隠して、忍者の体をプリミティブで組む。
-    // モデルアセットが無いので、頭巾・目の穴・襟巻き・帯・背中の刀までコードで作る。
-    // 体のパーツにはコライダーを付けない(当たり判定は元のカプセルのまま)。
+    // Hide the placeholder capsule (Unity default mesh) and build a ninja from primitives.
+    // With no model asset, the hood, eye slit, scarf, belt and back sword are made in code.
+    // Body parts get no colliders (the original capsule handles collision).
     static void BuildShinobiBody(ShinobiPlayerController player, StageMaterials.Mats m)
     {
         var root = player.transform;
 
-        // 元のカプセルの見た目だけ消す(CharacterController / CapsuleCollider は残す)
+        // Hide the original capsule visuals (CharacterController / CapsuleCollider stay)
         foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
             r.enabled = false;
 
         var body = new GameObject("Shinobi Body").transform;
         body.SetParent(root, false);
-        body.localPosition = new Vector3(0f, FeetOffset(root), 0f);   // 原点=カプセル中心なので、足元まで下げる
+        body.localPosition = new Vector3(0f, FeetOffset(root), 0f);   // Origin is the capsule center, so lower it to the feet
 
-        // --- 脚(足元 y=0、身長は約1.78m) ---
+        // --- Legs (feet at y=0, height about 1.78 m) ---
         Part(body, "Thigh L", PrimitiveType.Cube, new Vector3(-0.13f, 0.72f, 0f), new Vector3(0.16f, 0.46f, 0.18f), m.NinjaCloth);
         Part(body, "Thigh R", PrimitiveType.Cube, new Vector3(0.13f, 0.72f, 0f), new Vector3(0.16f, 0.46f, 0.18f), m.NinjaCloth);
         Part(body, "Shin L", PrimitiveType.Cube, new Vector3(-0.13f, 0.34f, 0.01f), new Vector3(0.14f, 0.40f, 0.16f), m.NinjaWrap);
@@ -811,7 +1046,7 @@ public static class StageBuilder
         Part(body, "Foot L", PrimitiveType.Cube, new Vector3(-0.13f, 0.06f, 0.07f), new Vector3(0.14f, 0.12f, 0.30f), m.NinjaCloth);
         Part(body, "Foot R", PrimitiveType.Cube, new Vector3(0.13f, 0.06f, 0.07f), new Vector3(0.14f, 0.12f, 0.30f), m.NinjaCloth);
 
-        // --- 腰と胴 ---
+        // --- Hips and torso ---
         Part(body, "Hips", PrimitiveType.Cube, new Vector3(0f, 0.97f, 0f), new Vector3(0.38f, 0.24f, 0.26f), m.NinjaCloth);
         Part(body, "Waist", PrimitiveType.Cube, new Vector3(0f, 1.12f, 0f), new Vector3(0.34f, 0.16f, 0.23f), m.NinjaCloth);
         Part(body, "Belt", PrimitiveType.Cube, new Vector3(0f, 1.02f, 0f), new Vector3(0.41f, 0.09f, 0.29f), m.NinjaWrap);
@@ -819,7 +1054,7 @@ public static class StageBuilder
         Part(body, "Chest", PrimitiveType.Cube, new Vector3(0f, 1.32f, 0f), new Vector3(0.44f, 0.32f, 0.27f), m.NinjaCloth);
         Part(body, "Chest strap", PrimitiveType.Cube, new Vector3(0f, 1.33f, 0.14f), new Vector3(0.10f, 0.38f, 0.02f), m.NinjaWrap, new Vector3(0f, 0f, 28f));
 
-        // --- 腕(肩 → 二の腕 → 前腕 → 手) ---
+        // --- Arms (shoulder -> upper arm -> forearm -> hand) ---
         Part(body, "Shoulder L", PrimitiveType.Sphere, new Vector3(-0.25f, 1.42f, 0f), new Vector3(0.18f, 0.16f, 0.20f), m.NinjaCloth);
         Part(body, "Shoulder R", PrimitiveType.Sphere, new Vector3(0.25f, 1.42f, 0f), new Vector3(0.18f, 0.16f, 0.20f), m.NinjaCloth);
         Part(body, "Upper arm L", PrimitiveType.Cube, new Vector3(-0.29f, 1.22f, 0f), new Vector3(0.11f, 0.34f, 0.13f), m.NinjaCloth, new Vector3(0f, 0f, 8f));
@@ -829,23 +1064,23 @@ public static class StageBuilder
         Part(body, "Hand L", PrimitiveType.Cube, new Vector3(-0.35f, 0.80f, 0.03f), new Vector3(0.09f, 0.10f, 0.11f), m.NinjaCloth);
         Part(body, "Hand R", PrimitiveType.Cube, new Vector3(0.35f, 0.80f, 0.03f), new Vector3(0.09f, 0.10f, 0.11f), m.NinjaCloth);
 
-        // --- 頭(頭巾 + 目の穴) ---
+        // --- Head (hood + eye slit) ---
         Part(body, "Neck", PrimitiveType.Cylinder, new Vector3(0f, 1.51f, 0f), new Vector3(0.12f, 0.05f, 0.12f), m.NinjaWrap);
         Part(body, "Hood", PrimitiveType.Sphere, new Vector3(0f, 1.66f, -0.01f), new Vector3(0.21f, 0.24f, 0.22f), m.NinjaCloth);
         Part(body, "Face", PrimitiveType.Cube, new Vector3(0f, 1.65f, 0.10f), new Vector3(0.19f, 0.07f, 0.06f), m.NinjaSkin);
 
-        // --- 襟巻き(首元 + 後ろへなびく尻尾) ---
+        // --- Scarf (neck + tail flowing backwards) ---
         Part(body, "Scarf", PrimitiveType.Cube, new Vector3(0f, 1.48f, 0f), new Vector3(0.28f, 0.10f, 0.24f), m.NinjaScarf);
         Part(body, "Scarf tail 1", PrimitiveType.Cube, new Vector3(-0.02f, 1.28f, -0.19f), new Vector3(0.13f, 0.42f, 0.05f), m.NinjaScarf, new Vector3(-14f, 0f, 4f));
         Part(body, "Scarf tail 2", PrimitiveType.Cube, new Vector3(-0.04f, 1.02f, -0.27f), new Vector3(0.11f, 0.30f, 0.04f), m.NinjaScarf, new Vector3(-22f, 0f, 6f));
 
-        // --- 背中の刀(鞘 + 柄 + 鍔) ---
+        // --- Back sword (scabbard + grip + guard) ---
         Part(body, "Sheath", PrimitiveType.Cube, new Vector3(0.06f, 1.24f, -0.20f), new Vector3(0.055f, 0.95f, 0.07f), m.NinjaSteel, new Vector3(0f, 0f, 32f));
         Part(body, "Tsuba", PrimitiveType.Cylinder, new Vector3(0.315f, 1.645f, -0.20f), new Vector3(0.14f, 0.012f, 0.14f), m.NinjaSteel, new Vector3(0f, 0f, 32f));
         Part(body, "Hilt", PrimitiveType.Cube, new Vector3(0.35f, 1.72f, -0.20f), new Vector3(0.05f, 0.30f, 0.06f), m.NinjaWrap, new Vector3(0f, 0f, 32f));
     }
 
-    // プレイヤーの原点から足元までの距離。原点はカプセルの中心なので通常は -1。
+    // Distance from the player origin down to the feet. The origin is the capsule center, so usually -1.
     static float FeetOffset(Transform player)
     {
         var cc = player.GetComponent<CharacterController>();
@@ -857,7 +1092,7 @@ public static class StageBuilder
         return -1f;
     }
 
-    // 体のパーツを1つ作る。プリミティブのコライダーは外すので、見た目だけになる。
+    // Create one body part. Its primitive collider is removed, so it is purely visual.
     static void Part(Transform parent, string name, PrimitiveType type, Vector3 pos, Vector3 scale,
                      Material material, Vector3? euler = null)
     {
@@ -883,7 +1118,7 @@ public static class StageBuilder
     }
 
     // ------------------------------------------------------------------
-    // ゴール
+    // Goal
     // ------------------------------------------------------------------
     static void BuildGoal(Transform stage, StageMaterials.Mats m)
     {
@@ -892,7 +1127,7 @@ public static class StageBuilder
         collider.isTrigger = true;
         goal.AddComponent<GoalZone>();
 
-        // ゴール地点が分かるよう、ほのかに光らせる
+        // Give the goal a faint glow so it stands out
         var glow = new GameObject("Goal Glow");
         glow.transform.SetParent(goal.transform, false);
         var light = glow.AddComponent<Light>();
@@ -905,7 +1140,7 @@ public static class StageBuilder
     }
 
     // ------------------------------------------------------------------
-    // 環境
+    // Environment
     // ------------------------------------------------------------------
     static void ApplyAtmosphere()
     {
@@ -919,9 +1154,9 @@ public static class StageBuilder
         RenderSettings.ambientLight = new Color(0.08f, 0.09f, 0.14f);
         RenderSettings.skybox = null;
 
-        // GameScene から引き継いだ太陽は、月明かりとして見た目だけ残す。
-        // DecorativeLight が付いたライトは LightRegistry に入らないので、ShadowUtility の
-        // 「屋外はどこでも明るい」判定には使われず、街灯の影のポケットは影のまま。
+        // The sun inherited from GameScene stays as visual moonlight only.
+        // Lights with DecorativeLight never enter LightRegistry, so ShadowUtility's
+        // "outdoors is bright" rule ignores them and lamp shadow pockets stay dark.
         foreach (var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
         {
             if (light.type != LightType.Directional) continue;
@@ -930,10 +1165,10 @@ public static class StageBuilder
         }
     }
 
-    // 3人称カメラはプレイヤーを画面中央に構図するので、照準(画面中央)が自分の体で埋まり、
-    // 遠くの街灯などを狙いづらい。ScreenPosition.y を正にするとプレイヤーは画面の下へ下がり、
-    // 照準(画面中央)は体の少し上を通る。逆に負にすると照準は足元の地面を向く
-    // (実測: -0.3 では約19°下を向いて、地面ばかり見える視界になった)。
+    // The third-person camera centers the player, so the reticle (screen center) sits on
+    // the player's own body and distant lamps are hard to aim at. A positive ScreenPosition.y
+    // lowers the player so the reticle passes just above the body; a negative value aims
+    // at the ground (measured: -0.3 pointed about 19 degrees down at the floor).
     static void ConfigureAimCamera()
     {
         foreach (var mb in Object.FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
@@ -943,8 +1178,8 @@ public static class StageBuilder
             var so = new SerializedObject(mb);
             var screenPos = so.FindProperty("Composition.ScreenPosition");
             var centerOnActivate = so.FindProperty("CenterOnActivate");
-            if (screenPos != null) screenPos.vector2Value = new Vector2(0f, 0.2f);   // +で体が画面下へ(0=中央, ±0.5=画面端)
-            if (centerOnActivate != null) centerOnActivate.boolValue = false;        // 起動時に中央へ戻されないように
+            if (screenPos != null) screenPos.vector2Value = new Vector2(0f, 0.2f);   // Positive moves the body down (0=center, ±0.5=edge)
+            if (centerOnActivate != null) centerOnActivate.boolValue = false;        // Do not recenter on activation
             so.ApplyModifiedPropertiesWithoutUndo();
         }
     }
@@ -958,7 +1193,7 @@ public static class StageBuilder
     }
 
     // ------------------------------------------------------------------
-    // ヘルパー
+    // Helpers
     // ------------------------------------------------------------------
     static GameObject Box(Transform parent, string name, Vector3 center, Vector3 size, Material material)
     {
@@ -980,14 +1215,14 @@ public static class StageBuilder
             new Vector3(xz.x, y, xz.y), Vector3.one * size, m.Crate);
     }
 
-    // 街灯の光。intensity/range は「光の輪」が重ならない位に小さくして、
-    // 輪と輪の間を影のルートとして歩けるようにする。
+    // Lamp light. intensity/range stay small so the light pools do not overlap,
+    // which leaves dark routes between them.
     static void Lamp(Transform parent, StageMaterials.Mats m, float x, float z, float intensity, float range)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(LampPrefabPath);
         if (prefab == null)
         {
-            Debug.LogWarning($"[StageBuilder] 街灯プレハブが見つかりません: {LampPrefabPath}");
+            Debug.LogWarning($"[StageBuilder] Street lamp prefab not found: {LampPrefabPath}");
             return;
         }
         var lamp = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
@@ -998,45 +1233,45 @@ public static class StageBuilder
         var light = lamp.GetComponentInChildren<Light>();
         if (light != null)
         {
-            // 光は電球と同じ高さに置く(プレハブでは Point Light が Bulb の子で、
-            // ルートから y=2.4)。地面にあった場合もここで電球の位置に揃う。
+            // Put the light at bulb height (in the prefab the Point Light is a child of Bulb,
+            // y=2.4 from the root). This also snaps it to the bulb if it sat on the ground.
             if (bulb != null) light.transform.position = bulb.position;
 
             light.intensity = intensity;
             light.range = range;
         }
 
-        // クナイで割れるように、電球に当たり判定を付ける。
-        // (プレハブの Bulb は見た目だけで、コライダーが無かった)
+        // Add a hitbox to the bulb so a kunai can smash it.
+        // (the prefab's Bulb was visual only and had no collider)
         if (bulb != null && bulb.GetComponent<Collider>() == null)
         {
             var bulbCollider = bulb.gameObject.AddComponent<SphereCollider>();
-            bulbCollider.radius = 0.8f;   // Bulb は scale 0.4 なので、実半径は約 0.32m
+            bulbCollider.radius = 0.8f;   // Bulb scale is 0.4, so the real radius is about 0.32 m
             bulb.gameObject.layer = BreakableLayer;
         }
 
-        // 柱は StreetLamp.prefab 側に入っている(手置きの街灯も同じ見た目)。
-        // 古いプレハブなどで欠けている場合だけ、地面から電球の下端まで補う。
-        // Environment レイヤーなので、ナビメッシュの障害物・クナイの命中・
-        // ShadowUtility の遮蔽物のどれにもなる。
+        // The post comes from StreetLamp.prefab (hand-placed lamps look the same).
+        // Only fill in ground-to-bulb when an older prefab is missing the post.
+        // On the Environment layer it acts as a NavMesh obstacle, a kunai target and
+        // a ShadowUtility occluder.
         if (lamp.transform.Find("Post") == null)
         {
             float bulbY = bulb != null ? bulb.localPosition.y : 2.4f;
             float bulbRadius = bulb != null ? bulb.localScale.y * 0.5f : 0.2f;
             float postTop = Mathf.Max(0.1f, bulbY - bulbRadius);
 
-            var post = GameObject.CreatePrimitive(PrimitiveType.Cylinder);   // CapsuleCollider 付き
+            var post = GameObject.CreatePrimitive(PrimitiveType.Cylinder);   // includes a CapsuleCollider
             post.name = "Post";
             post.layer = EnvLayer;
             post.transform.SetParent(lamp.transform, false);
             post.transform.localPosition = new Vector3(0f, postTop * 0.5f, 0f);
-            post.transform.localScale = new Vector3(0.18f, postTop * 0.5f, 0.18f);   // 直径 0.18m
+            post.transform.localScale = new Vector3(0.18f, postTop * 0.5f, 0.18f);   // 0.18 m diameter
             post.GetComponent<Renderer>().sharedMaterial = m.LampPost;
         }
     }
 }
 
-/// <summary>ステージ用のマテリアルを Assets/Materials/Stage に用意する。</summary>
+/// <summary>Creates the stage materials under Assets/Materials/Stage.</summary>
 public static class StageMaterials
 {
     public struct Mats
@@ -1064,7 +1299,7 @@ public static class StageMaterials
             Goal = Get("StageGoal", new Color(0.35f, 0.95f, 0.55f), 0.4f, true),
             LampPost = Get("StageLampPost", new Color(0.14f, 0.14f, 0.16f), 0.55f),
 
-            // プレイヤー(忍者)。地面(0.13)よりわずかに明るい藍色にして、暗がりでも輪郭が読めるようにする。
+            // Player (ninja). Slightly brighter indigo than the ground (0.13) so the silhouette reads in the dark.
             NinjaCloth = Get("NinjaCloth", new Color(0.16f, 0.17f, 0.22f), 0.12f),
             NinjaWrap = Get("NinjaWrap", new Color(0.26f, 0.27f, 0.32f), 0.10f),
             NinjaSkin = Get("NinjaSkin", new Color(0.52f, 0.39f, 0.32f), 0.25f),

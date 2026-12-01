@@ -2,38 +2,38 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// 影渡り: カメラ中心が指す地点が影の中なら、そこへワープする。
-/// プレイヤー(CharacterController付き)にアタッチして使う。
+/// Shadow Step: when the point under the screen center is in shadow, warp there.
+/// Attach it to the player (with a CharacterController).
 ///
-/// 判定に使うレイヤーは Inspector で指定できる。空(0)のときは
-/// シーンのレイヤー設定に依存せず自動で決める(地形が Default でも
-/// Environment でも動くようにするため)。
+/// The layers used for checks can be set in the Inspector. When 0 they are
+/// chosen automatically, so it works whether the terrain is on Default or
+/// Environment.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
 public class ShadowStepAbility : MonoBehaviour
 {
-    [Header("参照")]
+    [Header("References")]
     [SerializeField] Camera aimCamera;
-    [SerializeField] Transform marker;            // 着地予定地を示す仮オブジェクト(球など)
+    [SerializeField] Transform marker;            // Placeholder object showing the landing spot (a sphere etc.)
     [SerializeField] Renderer markerRenderer;
 
-    [Header("判定")]
-    [SerializeField] LayerMask groundMask;        // ワープ先になれる面。空(0)なら自動(地形の全レイヤー)
-    [SerializeField] LayerMask occluderMask;      // 影の遮蔽物。空(0)なら groundMask と同じ
-    [SerializeField] float maxRange = 25f;        // カメラ中心から、ワープ先を探す距離
-    [SerializeField, Range(0f, 1f)] float minGroundNormalY = 0.7f;   // 床とみなす面の傾き(1=真上向き。壁の側面は除外)
-    [SerializeField] float shadowProbeHeight = 1f;                   // 影かどうかを調べる高さ(足元から)。敵の視界判定と同じ胸の高さ
-    [SerializeField, Range(0.5f, 1f)] float clearanceScale = 0.9f;   // 着地点に体が収まるかの判定の厳しさ
-    [SerializeField] bool requireClearPath = true;                   // 壁や扉ごしにワープしない
+    [Header("Checks")]
+    [SerializeField] LayerMask groundMask;        // Surfaces you can warp onto. 0 = all terrain layers
+    [SerializeField] LayerMask occluderMask;      // Shadow occluders. 0 = same as groundMask
+    [SerializeField] float maxRange = 25f;        // Distance to search for a warp target from the screen center
+    [SerializeField, Range(0f, 1f)] float minGroundNormalY = 0.7f;   // Minimum floor normal Y (1 = straight up; wall sides are excluded)
+    [SerializeField] float shadowProbeHeight = 1f;                   // Height above the feet used for the shadow test (same chest height as guard vision)
+    [SerializeField, Range(0.5f, 1f)] float clearanceScale = 0.9f;   // Strictness of the landing clearance check
+    [SerializeField] bool requireClearPath = true;                   // Never warp through walls or doors
 
-    [Header("コスト")]
+    [Header("Cost")]
     [SerializeField] float cooldown = 0.6f;
 
-    [Header("入力")]
+    [Header("Input")]
     [SerializeField]
     InputAction stepAction = new InputAction("ShadowStep", InputActionType.Button, "<Keyboard>/f");
 
-    // RaycastNonAlloc 用の使い回しバッファ(GC負荷を避ける)
+    // Reused RaycastNonAlloc buffer (avoids GC)
     static readonly RaycastHit[] AimHits = new RaycastHit[32];
     static readonly RaycastHit[] PathHits = new RaycastHit[32];
     static readonly Collider[] FitHits = new Collider[16];
@@ -43,9 +43,9 @@ public class ShadowStepAbility : MonoBehaviour
 
     CharacterController cc;
     ShinobiPlayerController playerController;
-    LayerMask aimMask;      // groundMask の実効値(ワープ先になれる面)
-    LayerMask solidMask;    // 地形全体(プレイヤー・敵・UIは除く)。壁ごし/埋まり判定用
-    LayerMask fitMask;      // solidMask + 敵(着地点に体が収まるかの判定)
+    LayerMask aimMask;      // Effective groundMask (surfaces you can warp onto)
+    LayerMask solidMask;    // All terrain (excluding player, guards, UI). Used for wall/overlap checks
+    LayerMask fitMask;      // solidMask + guards (landing clearance check)
     float nextStepTime;
     Vector3 targetPoint;
     bool targetValid;
@@ -57,22 +57,22 @@ public class ShadowStepAbility : MonoBehaviour
         playerController = GetComponent<ShinobiPlayerController>();
         if (aimCamera == null) aimCamera = Camera.main;
 
-        // 空(0)なら自動で決める(Inspector で指定した場合はそちらを優先)
+        // Auto when 0 (values set in the Inspector win)
         if (groundMask.value == 0) groundMask = BuildSolidMask();
         if (occluderMask.value == 0) occluderMask = groundMask;
 
         aimMask = groundMask;
-        solidMask = BuildSolidMask();   // 壁ごし/埋まり判定は groundMask の設定に依らず地形全体で見る
+        solidMask = BuildSolidMask();   // Wall/overlap checks always use all terrain regardless of groundMask
         fitMask = solidMask.value | EnemyLayerMask().value;
 
         mpb = new MaterialPropertyBlock();
         HideMarker();
     }
 
-    // 地形が Default でも Environment でも、シーンの設定に関係なく当たるようにする
+    // Hit terrain whether it is on Default or Environment
     static LayerMask BuildSolidMask()
     {
-        int mask = Physics.DefaultRaycastLayers;   // Ignore Raycast 以外の全レイヤー
+        int mask = Physics.DefaultRaycastLayers;   // Every layer except Ignore Raycast
         mask &= ~(1 << 3);                         // Player
         int ui = LayerMask.NameToLayer("UI");
         if (ui >= 0) mask &= ~(1 << ui);
@@ -109,7 +109,7 @@ public class ShadowStepAbility : MonoBehaviour
     {
         targetValid = false;
 
-        // カメラが無い/ゲームが終わっている時は何も指さない
+        // Point at nothing when there is no camera or the game is over
         if (aimCamera == null || (GameManager.Instance != null && !GameManager.Instance.IsPlaying))
         {
             HideMarker();
@@ -126,7 +126,7 @@ public class ShadowStepAbility : MonoBehaviour
         Vector3 feet = hit.point + hit.normal * 0.05f;
         targetPoint = feet;
 
-        bool isFloor = hit.normal.y >= minGroundNormalY;                      // 壁の側面には、ワープしない
+        bool isFloor = hit.normal.y >= minGroundNormalY;                      // Never warp onto wall sides
         bool inRange = Vector3.Distance(transform.position, feet) <= maxRange + 0.5f;
         bool inShadow = IsInShadowAt(feet);
         bool canFit = HasRoomAt(feet);
@@ -137,7 +137,7 @@ public class ShadowStepAbility : MonoBehaviour
         ShowMarker(feet, targetValid);
     }
 
-    /// <summary>カメラ中心のレイに当たった、自分以外の一番手前のコライダーを返す。</summary>
+    /// <summary>Nearest non-self collider hit by the center ray.</summary>
     bool TryGetAimHit(Ray ray, out RaycastHit result)
     {
         result = default;
@@ -162,21 +162,21 @@ public class ShadowStepAbility : MonoBehaviour
         return found;
     }
 
-    /// <summary>その地点は影の中か。敵の視界判定(ShadowUtility)と同じ規則で調べる。</summary>
+    /// <summary>Whether that point is in shadow, using the same rule as guard vision (ShadowUtility).</summary>
     bool IsInShadowAt(Vector3 feet)
     {
         Vector3 probe = feet + Vector3.up * shadowProbeHeight;
         return ShadowUtility.IsInShadow(probe, LightRegistry.All, occluderMask);
     }
 
-    /// <summary>その地点に、プレイヤーの体がめり込まずに立てるか。</summary>
+    /// <summary>Whether the player can stand there without overlapping anything.</summary>
     bool HasRoomAt(Vector3 feet)
     {
         Vector3 bottom = feet + Vector3.up * (cc.radius + 0.05f);
         Vector3 top = feet + Vector3.up * (cc.height - cc.radius);
         float radius = cc.radius * clearanceScale;
 
-        // 自分の体(プレイヤー自身)は障害物として数えない
+        // Never count the player's own body as an obstacle
         int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius, FitHits, fitMask, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
         {
@@ -184,13 +184,13 @@ public class ShadowStepAbility : MonoBehaviour
             if (c == null || c.transform == null) continue;
             if (IsSelf(c.transform)) continue;
             if (IsMarker(c.transform)) continue;
-            return false;   // 壁や敵の体が重なっている
+            return false;   // Overlapping a wall or a guard
         }
 
         return true;
     }
 
-    /// <summary>今いる場所から着地点まで、壁などに遮られていないか(壁ごしのワープ防止)。</summary>
+    /// <summary>Whether the path to the landing point is unobstructed (prevents warping through walls).</summary>
     bool HasClearPathTo(Vector3 feet)
     {
         Vector3 start = transform.position + Vector3.up * 0.1f;
@@ -208,19 +208,19 @@ public class ShadowStepAbility : MonoBehaviour
             if (h.collider == null) continue;
             if (IsSelf(h.collider.transform)) continue;
             if (IsMarker(h.collider.transform)) continue;
-            return false;   // 途中に障害物がある
+            return false;   // Something blocks the path
         }
 
         return true;
     }
 
-    /// <summary>自分(プレイヤー)のコライダーかどうか。</summary>
+    /// <summary>True when the collider belongs to the player.</summary>
     bool IsSelf(Transform t)
     {
         return t == transform || t.IsChildOf(transform);
     }
 
-    /// <summary>着地点マーカーのコライダーかどうか。</summary>
+    /// <summary>True when the collider belongs to the landing marker.</summary>
     bool IsMarker(Transform t)
     {
         return marker != null && (t == marker || t.IsChildOf(marker));
@@ -228,6 +228,7 @@ public class ShadowStepAbility : MonoBehaviour
 
     void OnStep(InputAction.CallbackContext _)
     {
+        if (PauseMenu.IsOpen || TitleScreen.IsOpen) return;
         if (!targetValid || Time.time < nextStepTime) return;
         nextStepTime = Time.time + cooldown;
         Teleport(targetPoint);
@@ -235,12 +236,12 @@ public class ShadowStepAbility : MonoBehaviour
 
     void Teleport(Vector3 feetPosition)
     {
-        // transform.position は足元ではなく、Capsuleの中心にある。
-        // 足元が目標の地点に来るように、中心の位置を計算する(体が地面に埋まらないように)
+        // transform.position is the capsule center, not the feet.
+        // Compute the center so the feet land on the target (keeps the body above ground)
         Vector3 pivotOffset = Vector3.up * (cc.height * 0.5f - cc.center.y);
         Vector3 pivotPosition = feetPosition + pivotOffset + Vector3.up * (cc.skinWidth + 0.01f);
 
-        // CharacterControllerは無効化しないと位置を直接書き換えられない
+        // The CharacterController must be disabled to move the transform directly
         cc.enabled = false;
         transform.position = pivotPosition;
         cc.enabled = true;
@@ -250,10 +251,13 @@ public class ShadowStepAbility : MonoBehaviour
         targetValid = false;
         HideMarker();
 
-        // TODO: 消える/現れるVFX、SE、短い無敵時間など
+        // TODO: vanish/appear VFX, SFX, brief invulnerability
     }
 
-    // ---------- マーカー表示 ----------
+    /// <summary>True when a shadow target is under the reticle and the cooldown is over (used by the HUD).</summary>
+    public bool StepReady => targetValid && Time.time >= nextStepTime;
+
+    // ---------- Marker ----------
     void ShowMarker(Vector3 position, bool valid)
     {
         if (marker == null) return;
@@ -265,7 +269,7 @@ public class ShadowStepAbility : MonoBehaviour
         Color color = valid ? Color.cyan : Color.red;
         markerRenderer.GetPropertyBlock(mpb);
         mpb.SetColor(BaseColorID, color);   // URP Lit
-        mpb.SetColor(ColorID, color);       // 互換用
+        mpb.SetColor(ColorID, color);       // Compatibility
         markerRenderer.SetPropertyBlock(mpb);
     }
 
@@ -275,7 +279,7 @@ public class ShadowStepAbility : MonoBehaviour
             marker.gameObject.SetActive(false);
     }
 
-    // Sceneビューで、ワープできる距離を確認するためのギズモ
+    // Gizmo showing the warp range in the Scene view
     void OnDrawGizmosSelected()
     {
         Gizmos.color = new Color(0.2f, 0.9f, 1f, 0.6f);

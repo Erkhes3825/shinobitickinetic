@@ -2,9 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// シーン内の「ゲームに関わるライト」の一覧を共有キャッシュする。
-/// 敵やプレイヤーが個別に検索しないよう、0.5秒ごとにまとめて更新する。
-/// DecorativeLight が付いたライト(見た目専用)は、一覧に含めない。
+/// Shared cache of the gameplay-relevant lights in the scene.
+/// Refreshed every 0.5 s so guards and the player do not search on their own.
+/// Lights with DecorativeLight (visual only) are excluded.
 /// </summary>
 public static class LightRegistry
 {
@@ -13,7 +13,7 @@ public static class LightRegistry
     static Light[] cache = new Light[0];
     static float nextRefresh;
 
-    // Domain Reload無効時でも、再生ごとに状態をリセットする
+    // Reset the state on every play, even when Domain Reload is disabled
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetState()
     {

@@ -5,10 +5,10 @@ using UnityEngine.SceneManagement;
 public enum GameState { Playing, Won, Lost }
 
 /// <summary>
-/// ゲームの勝ち負けを管理する。
-/// - Win() / Lose() で、ゲームを止めて、結果を表示する
-/// - 結果表示中に R キー(ゲームパッドは Start)で、やり直し
-/// シーンに置かなくても、再生時に自動で作られる。
+/// Handles winning and losing.
+/// - Win() / Lose() stop the game and show the result screen
+/// - Press R (or Start on a gamepad) on the result screen to retry
+/// Created automatically at play time when the scene has none.
 /// </summary>
 public class GameManager : MonoBehaviour
 {
@@ -17,16 +17,26 @@ public class GameManager : MonoBehaviour
     public GameState State { get; private set; } = GameState.Playing;
     public bool IsPlaying => State == GameState.Playing;
 
-    [SerializeField] bool showControls = true;   // 画面左上に、操作の説明を表示する
+    /// <summary>True while a run is in progress. A scene without a manager counts as
+    /// playing, so the HUD and pause menu never depend on it existing.</summary>
+    public static bool Playing => Instance == null || Instance.IsPlaying;
+
+    [SerializeField] bool showControls = true;   // Show the control line in the corner of the HUD
+
+    // The one place the control list is written. The HUD only reports ability state,
+    // and the pause menu splits this same line into key/action rows.
+    public const string ControlsHint =
+        "WASD Move | Space Jump | Tab Lock-on | Shift/E Dash | Q Substitute | F Shadow Step | LMB Kunai";
+
+    const float Margin = 26f;   // 1080p design pixels
 
     string message = "";
-    GUIStyle bigStyle, smallStyle, centerStyle;
 
-    // Domain Reload無効時でも、再生ごとに状態をリセットする
+    // Reset the state on every play, even when Domain Reload is disabled
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => Instance = null;
 
-    // シーンに GameManager が無ければ、自動で作る(置き忘れ対策)
+    // Create one automatically when the scene has none (forget-proofing)
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void AutoCreate()
     {
@@ -42,7 +52,7 @@ public class GameManager : MonoBehaviour
             return;
         }
         Instance = this;
-        DontDestroyOnLoad(gameObject);   // シーンを再読み込みしても、残す
+        DontDestroyOnLoad(gameObject);   // Keep it alive across scene reloads
     }
 
     void OnEnable() { SceneManager.sceneLoaded += OnSceneLoaded; }
@@ -50,7 +60,7 @@ public class GameManager : MonoBehaviour
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        // シーンを読み込み直したら、最初の状態に戻す
+        // Back to the initial state after a scene reload
         State = GameState.Playing;
         message = "";
         Time.timeScale = 1f;
@@ -61,10 +71,10 @@ public class GameManager : MonoBehaviour
 
     void End(GameState result, string msg)
     {
-        if (!IsPlaying) return;   // 二重に呼ばれても、最初の1回だけ
+        if (!IsPlaying) return;   // Only the first call counts
         State = result;
         message = msg;
-        Time.timeScale = 0f;      // ゲームを止める
+        Time.timeScale = 0f;      // Stop the game
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         Debug.Log($"[GameManager] {result}: {msg}");
@@ -74,7 +84,7 @@ public class GameManager : MonoBehaviour
     {
         if (IsPlaying) return;
 
-        // 変わり身の術のスローモーション等が、時間を元に戻さないよう、止め続ける
+        // Keep time frozen so substitution slow-motion cannot unfreeze it
         Time.timeScale = 0f;
 
         bool restart = (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
@@ -89,57 +99,90 @@ public class GameManager : MonoBehaviour
         int index = SceneManager.GetActiveScene().buildIndex;
         if (index < 0)
         {
-            Debug.LogError("[GameManager] 今のシーンが Build Settings に登録されていません。" +
-                           "File > Build Profiles(Build Settings)で「Add Open Scenes」を押してください。");
+            Debug.LogError("[GameManager] The current scene is not in Build Settings." +
+                           " Open File > Build Profiles (Build Settings) and press Add Open Scenes.");
             return;
         }
         SceneManager.LoadScene(index);
     }
 
-    // ---- 画面表示(IMGUI。Canvasの設定が不要) ----
-    void EnsureStyles()
+    /// <summary>Leave play mode / close the game. The pause menu and the result screen share this.</summary>
+    public static void QuitToDesktop()
     {
-        if (bigStyle != null) return;
-
-        bigStyle = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 72,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
-        centerStyle = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 24,
-            alignment = TextAnchor.MiddleCenter
-        };
-        centerStyle.normal.textColor = Color.white;
-        smallStyle = new GUIStyle(GUI.skin.label) { fontSize = 15 };
-        smallStyle.normal.textColor = Color.white;
+        Time.timeScale = 1f;
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
+    // ---- On-screen UI (IMGUI through GameUI, no Canvas setup needed) ----
     void OnGUI()
     {
-        EnsureStyles();
+        // The title screen and the pause menu dim the screen: nothing from gameplay
+        // may draw over them.
+        if (PauseMenu.IsOpen || TitleScreen.IsOpen) return;
+
+        float k = GameUI.Scale;
 
         if (IsPlaying)
         {
             if (showControls)
-            {
-                GUI.Label(new Rect(16, 10, 1200, 60),
-                    "WASD Move | Space Jump | Tab Lock-on | Shift/E Dash | Q Substitute | F Shadow Step | LMB Kunai",
-                    smallStyle);
-            }
+                GameUI.Label(new Rect(Margin * k, Screen.height - 34f * k, Screen.width - Margin * 2f * k, 18f * k),
+                             ControlsHint,
+                             GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleRight), GameUI.Muted);
             return;
         }
 
-        // 結果の表示(画面を暗くして、メッセージを中央に)
-        GUI.color = new Color(0f, 0f, 0f, 0.6f);
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-        GUI.color = Color.white;
+        float panelWidth = 700f * k;
+        float panelHeight = 268f * k;
+        Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
+                              (Screen.height - panelHeight) * 0.5f,
+                              panelWidth, panelHeight);
 
-        bigStyle.normal.textColor = State == GameState.Won ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.35f, 0.35f);
-        float y = Screen.height * 0.35f;
-        GUI.Label(new Rect(0, y, Screen.width, 100), message, bigStyle);
-        GUI.Label(new Rect(0, y + 110, Screen.width, 40), "Press R to restart", centerStyle);
+        bool won = State == GameState.Won;
+        Color accent = won ? GameUI.Jade : GameUI.Vermilion;
+
+        GameUI.Scrim(0.78f);
+        GameUI.ModalPanel(panel, accent, k);
+
+        float pad = 36f * k;
+        float innerWidth = panel.width - pad * 2f;
+
+        GameUI.Label(new Rect(panel.x + pad, panel.y + pad, innerWidth, 18f * k),
+                     won ? "MISSION COMPLETE" : "MISSION FAILED",
+                     GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleCenter), accent);
+
+        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 24f * k, innerWidth, 64f * k),
+                     message,
+                     GameUI.Style(44, FontStyle.Bold, TextAnchor.MiddleCenter), accent);
+
+        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 92f * k, innerWidth, 24f * k),
+                     won ? "The shrine gate is behind you."
+                         : "The patrol caught you in the dark.",
+                     GameUI.Style(14, FontStyle.Normal, TextAnchor.MiddleCenter), GameUI.Paper);
+
+        float buttonWidth = 190f * k;
+        float buttonGap = 14f * k;
+        float buttonY = panel.y + pad + 148f * k;
+        float step = buttonWidth + buttonGap;
+        float buttonX = panel.center.x - (step * 3f - buttonGap) * 0.5f;
+
+        if (GameUI.Button(new Rect(buttonX, buttonY, buttonWidth, 46f * k), "RETRY",
+                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), true, k))
+            Restart();
+
+        if (GameUI.Button(new Rect(buttonX + step, buttonY, buttonWidth, 46f * k), "TITLE SCREEN",
+                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
+            TitleScreen.ReturnToTitle();
+
+        if (GameUI.Button(new Rect(buttonX + step * 2f, buttonY, buttonWidth, 46f * k), "QUIT",
+                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
+            QuitToDesktop();
+
+        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 124f * k, innerWidth, 16f * k),
+                     "R  RETRY",
+                     GameUI.Style(10, FontStyle.Normal, TextAnchor.MiddleCenter), GameUI.Muted);
     }
 }
