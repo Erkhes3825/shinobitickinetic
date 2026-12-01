@@ -301,8 +301,8 @@ public class ShinobiPlayerController : MonoBehaviour
             float targetAngle = Mathf.Atan2(inputDir.x, inputDir.z) * Mathf.Rad2Deg + cameraYaw;
             Vector3 moveDir = Quaternion.Euler(0f, targetAngle, 0f) * Vector3.forward;
 
-            // Face the travel direction unless locked on or following the camera
-            if (currentTarget == null && !faceCamera)
+            // Face the travel direction unless the body follows the camera
+            if (!faceCamera)
             {
                 Quaternion targetRotation = Quaternion.Euler(0f, targetAngle, 0f);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation,
@@ -311,28 +311,18 @@ public class ShinobiPlayerController : MonoBehaviour
 
             // Walking along the body's facing avoids sideways sliding while turning; once the
             // body follows the camera that is the camera's forward, so strafing needs moveDir.
-            horizontalVelocity = currentTarget == null && !faceCamera
+            horizontalVelocity = !faceCamera
                 ? ForwardMove(targetAngle, moveSpeed * inputDir.magnitude)
                 : moveDir.normalized * (moveSpeed * inputDir.magnitude);
         }
 
-        // FPS-style: the body follows the camera even when standing still
-        if (faceCamera && currentTarget == null)
+        // FPS-style: the body follows the camera even when standing still. Lock-on no longer
+        // pins the body to the target, so looking around stays free while it is held; the dash
+        // turns toward the enemy by itself.
+        if (faceCamera)
         {
             transform.rotation = Quaternion.Slerp(transform.rotation,
                 Quaternion.Euler(0f, GetCameraYaw(), 0f), Time.deltaTime * faceCameraTurnSpeed);
-        }
-
-        // Face the locked enemy
-        if (currentTarget != null)
-        {
-            Vector3 lookDir = currentTarget.position - transform.position;
-            lookDir.y = 0;
-            if (lookDir != Vector3.zero)
-            {
-                transform.rotation = Quaternion.Slerp(transform.rotation,
-                    Quaternion.LookRotation(lookDir), Time.deltaTime * rotationSpeed);
-            }
         }
 
         // Jump

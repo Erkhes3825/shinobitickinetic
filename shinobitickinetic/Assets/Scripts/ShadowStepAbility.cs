@@ -3,6 +3,8 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Shadow Step: when the point under the screen center is in shadow, warp there.
+/// Aim assist makes the search forgiving: a fat probe plus a small ring of samples around the
+/// reticle, so the shadow does not have to be pixel-perfect under the crosshair.
 /// Attach it to the player (with a CharacterController).
 ///
 /// The layers used for checks can be set in the Inspector. When 0 they are
@@ -20,6 +22,16 @@ public class ShadowStepAbility : MonoBehaviour
     [SerializeField] LayerMask groundMask;        // Surfaces you can warp onto. 0 = all terrain layers
     [SerializeField] LayerMask occluderMask;      // Shadow occluders. 0 = same as groundMask
     [SerializeField] float maxRange = 25f;        // Distance to search for a warp target from the screen center
+
+    [Header("Aim assist")]
+    [Tooltip("Fraction of the screen height searched around the reticle when the exact aim point is not a " +
+             "valid landing spot (0 = off). 0.12 is about 130 px at 1080p.")]
+    [SerializeField, Range(0f, 0.4f)] float aimAssistRadius = 0.12f;
+    [Tooltip("Rings of sample points tried around the reticle, nearest first (8 points per ring).")]
+    [SerializeField, Range(0, 4)] int aimAssistRings = 2;
+    [Tooltip("Radius of the aim probe. A fatter probe ignores thin gaps, railings and edges, so a near miss still counts.")]
+    [SerializeField, Range(0f, 1f)] float aimProbeRadius = 0.35f;
+
     [SerializeField, Range(0f, 1f)] float minGroundNormalY = 0.7f;   // Minimum floor normal Y (1 = straight up; wall sides are excluded)
     [SerializeField] float shadowProbeHeight = 1f;                   // Height above the feet used for the shadow test (same chest height as guard vision)
     [SerializeField, Range(0.5f, 1f)] float clearanceScale = 0.9f;   // Strictness of the landing clearance check
@@ -31,6 +43,9 @@ public class ShadowStepAbility : MonoBehaviour
     [Header("Input")]
     [SerializeField]
     InputAction stepAction = new InputAction("ShadowStep", InputActionType.Button, "<Keyboard>/f");
+
+    const int AssistSamplesPerRing = 8;
+    const int MaxAssistRings = 4;
 
     // Reused RaycastNonAlloc buffer (avoids GC)
     static readonly RaycastHit[] AimHits = new RaycastHit[32];
@@ -101,40 +116,81 @@ public class ShadowStepAbility : MonoBehaviour
 
     void UpdateAim()
     {
-        targetValid = false;
-
         // Point at nothing when there is no camera or the game is over
         if (aimCamera == null || (GameManager.Instance != null && !GameManager.Instance.IsPlaying))
         {
+            targetValid = false;
             HideMarker();
             return;
         }
 
-        Ray ray = aimCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-        if (!TryGetAimHit(ray, out RaycastHit hit))
-        {
-            HideMarker();
-            return;
-        }
-
-        Vector3 feet = hit.point + hit.normal * 0.05f;
-        targetPoint = feet;
-
-        bool isFloor = hit.normal.y >= minGroundNormalY;                      // Never warp onto wall sides
-        bool inRange = Vector3.Distance(transform.position, feet) <= maxRange + 0.5f;
-        bool inShadow = IsInShadowAt(feet);
-        bool canFit = HasRoomAt(feet);
-        bool pathClear = !requireClearPath || HasClearPathTo(feet);
-
-        targetValid = isFloor && inRange && inShadow && canFit && pathClear;
+        targetValid = TryFindTarget(out targetPoint);
     }
 
-    /// <summary>Nearest non-self collider hit by the center ray.</summary>
+    /// <summary>
+    /// Finds a landing point for the reticle. The exact aim point is tried first; when it is not
+    /// a valid spot (a wall, a guard, or a lit patch), rings of samples around the reticle are
+    /// tried, nearest first, so aiming roughly at a shadow is enough.
+    /// </summary>
+    bool TryFindTarget(out Vector3 feet)
+    {
+        feet = default;
+
+        if (TryEvaluateAimPoint(aimCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)), out feet))
+            return true;
+
+        int rings = Mathf.Clamp(aimAssistRings, 0, MaxAssistRings);
+        if (aimAssistRadius <= 0f || rings == 0) return false;
+
+        // Keep the sample ring round on screen instead of stretched by the aspect ratio
+        float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1f;
+        float xScale = aspect > 0.01f ? 1f / aspect : 1f;
+
+        for (int ring = 1; ring <= rings; ring++)
+        {
+            float radius = aimAssistRadius * ring / rings;
+            for (int i = 0; i < AssistSamplesPerRing; i++)
+            {
+                // Offset every other ring by half a step so the samples do not line up
+                float angle = (i + 0.5f * (ring & 1)) * Mathf.PI * 2f / AssistSamplesPerRing;
+                Vector2 viewport = new Vector2(
+                    0.5f + Mathf.Cos(angle) * radius * xScale,
+                    0.5f + Mathf.Sin(angle) * radius);
+
+                if (TryEvaluateAimPoint(aimCamera.ViewportPointToRay(viewport), out feet))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Every check a landing point has to pass, shared by the reticle and the assist samples.</summary>
+    bool TryEvaluateAimPoint(Ray ray, out Vector3 feet)
+    {
+        feet = default;
+        if (!TryGetAimHit(ray, out RaycastHit hit)) return false;
+
+        feet = hit.point + hit.normal * 0.05f;
+
+        if (hit.normal.y < minGroundNormalY) return false;                              // Never warp onto wall sides
+        if (Vector3.Distance(transform.position, feet) > maxRange + 0.5f) return false;
+        if (!IsInShadowAt(feet)) return false;
+        if (!HasRoomAt(feet)) return false;
+        if (requireClearPath && !HasClearPathTo(feet)) return false;
+
+        return true;
+    }
+
+    /// <summary>Nearest non-self collider hit by the aim ray (a fat probe when aimProbeRadius is above 0).</summary>
     bool TryGetAimHit(Ray ray, out RaycastHit result)
     {
         result = default;
 
-        int count = Physics.RaycastNonAlloc(ray, AimHits, maxRange, aimMask, QueryTriggerInteraction.Ignore);
+        int count = aimProbeRadius > 0f
+            ? Physics.SphereCastNonAlloc(ray, aimProbeRadius, AimHits, maxRange, aimMask, QueryTriggerInteraction.Ignore)
+            : Physics.RaycastNonAlloc(ray, AimHits, maxRange, aimMask, QueryTriggerInteraction.Ignore);
+
         float nearest = float.MaxValue;
         bool found = false;
 
@@ -144,6 +200,8 @@ public class ShadowStepAbility : MonoBehaviour
             if (h.collider == null) continue;
             if (IsSelf(h.collider.transform)) continue;
             if (IsMarker(h.collider.transform)) continue;
+            if (h.distance <= 0.01f) continue;               // The camera is clipped into this collider; no usable point
+            if (h.normal.y < minGroundNormalY) continue;     // Wall sides never count, even when the fat probe grazes them first
             if (h.distance >= nearest) continue;
 
             nearest = h.distance;
@@ -154,11 +212,15 @@ public class ShadowStepAbility : MonoBehaviour
         return found;
     }
 
-    /// <summary>Whether that point is in shadow, using the same rule as guard vision (ShadowUtility).</summary>
+    /// <summary>Whether that point counts as shadowed: chest height (guard vision) or right at the floor.</summary>
     bool IsInShadowAt(Vector3 feet)
     {
-        Vector3 probe = feet + Vector3.up * shadowProbeHeight;
-        return ShadowUtility.IsInShadow(probe, LightRegistry.All, occluderMask);
+        if (ShadowUtility.IsInShadow(feet + Vector3.up * shadowProbeHeight, LightRegistry.All, occluderMask))
+            return true;
+
+        // At the edge of a lamp's shadow only the floor is dark, but that dark patch is exactly
+        // what the player is aiming at, so it counts too.
+        return ShadowUtility.IsInShadow(feet + Vector3.up * 0.2f, LightRegistry.All, occluderMask);
     }
 
     /// <summary>Whether the player can stand there without overlapping anything.</summary>
