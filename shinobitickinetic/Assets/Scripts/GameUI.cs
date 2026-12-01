@@ -79,12 +79,23 @@ public static class GameUI
         Fill(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
     }
 
-    /// <summary>An ink panel with a thin top rule and the given state colour on its edge.</summary>
+    /// <summary>An ink panel with a thin top rule and a blade of the state colour down its
+    /// edge. The blade fades towards the bottom, like a brush stroke running dry.</summary>
     public static void Panel(Rect rect, Color accent, float k)
     {
         Fill(rect, Ink);
         Fill(new Rect(rect.x, rect.y, rect.width, 1f * k), Hairline);
-        Fill(new Rect(rect.x, rect.y, 2f * k, rect.height), accent);
+
+        const int steps = 8;
+        float segment = rect.height / steps;
+
+        for (int i = 0; i < steps; i++)
+        {
+            float t = (i + 0.5f) / steps;
+            float alpha = accent.a * Mathf.Lerp(1f, 0.25f, t * t);
+            Fill(new Rect(rect.x, rect.y + segment * i, 2f * k, segment),
+                 new Color(accent.r, accent.g, accent.b, alpha));
+        }
     }
 
     /// <summary>The dim layer a modal panel sits on, over the frozen scene.</summary>
@@ -94,13 +105,34 @@ public static class GameUI
              new Color(0.008f, 0.013f, 0.018f, alpha));
     }
 
-    /// <summary>The deep panel the pause menu and the result screen share: ink fill,
-    /// a full-width accent rule along the top and a hairline border.</summary>
+    /// <summary>The deep panel the title, pause and result screens share: ink fill, a
+    /// full-width accent rule along the top and cut corner brackets instead of a box.</summary>
     public static void ModalPanel(Rect rect, Color accent, float k)
     {
         Fill(rect, InkDeep);
-        Fill(new Rect(rect.x, rect.y, rect.width, 3f * k), accent);
         Outline(rect, PanelLine, 1f * k);
+        Fill(new Rect(rect.x, rect.y, rect.width, 3f * k), accent);
+
+        // An inset bracket frame, so the panel reads as a mounted scroll rather than a box.
+        float inset = 9f * k;
+        float arm = 20f * k;
+        float thickness = 2f * k;
+        Color bracket = new Color(accent.r, accent.g, accent.b, 0.45f);
+
+        float left = rect.x + inset;
+        float right = rect.xMax - inset;
+        float top = rect.y + inset;
+        float bottom = rect.yMax - inset;
+
+        Fill(new Rect(left, top, arm, thickness), bracket);
+        Fill(new Rect(left, top, thickness, arm), bracket);
+        Fill(new Rect(right - arm, top, arm, thickness), bracket);
+        Fill(new Rect(right - thickness, top, thickness, arm), bracket);
+
+        Fill(new Rect(left, bottom - thickness, arm, thickness), bracket);
+        Fill(new Rect(left, bottom - arm, thickness, arm), bracket);
+        Fill(new Rect(right - arm, bottom - thickness, arm, thickness), bracket);
+        Fill(new Rect(right - thickness, bottom - arm, thickness, arm), bracket);
     }
 
     /// <summary>Small overline heading with a coloured square, left or right aligned by the style.</summary>
@@ -182,6 +214,43 @@ public static class GameUI
         Fill(new Rect(center.x - side * 0.5f, center.y - side * 0.5f, side, side), color);
 
         GUI.matrix = previous;
+    }
+
+    /// <summary>A throwing star: two thin blades crossed at the centre.</summary>
+    public static void Shuriken(Vector2 center, float radius, Color color)
+    {
+        Matrix4x4 previous = GUI.matrix;
+        float length = radius * 2.1f;
+        float thickness = radius * 0.42f;
+
+        for (int i = 0; i < 2; i++)
+        {
+            GUI.matrix = previous;
+            GUIUtility.RotateAroundPivot(45f + 90f * i, center);
+            Fill(new Rect(center.x - length * 0.5f, center.y - thickness * 0.5f, length, thickness), color);
+        }
+
+        GUI.matrix = previous;
+    }
+
+    /// <summary>A hanko seal: a vermilion stamp with a paper frame, and a brush mark when
+    /// it is large enough to read.</summary>
+    public static void Seal(Rect rect, Color color, float k)
+    {
+        Fill(rect, color);
+
+        float inset = Mathf.Max(2f, rect.width * 0.13f);
+        Rect frame = new Rect(rect.x + inset, rect.y + inset, rect.width - inset * 2f, rect.height - inset * 2f);
+        Color mark = new Color(Paper.r, Paper.g, Paper.b, 0.94f);
+
+        Outline(frame, mark, Mathf.Max(1f, rect.width * 0.05f));
+
+        if (rect.width < 26f * k) return;
+
+        // Two strokes, enough to read as a stamped character without a font.
+        float bar = Mathf.Max(1.5f, rect.width * 0.055f);
+        Fill(new Rect(frame.x + frame.width * 0.20f, frame.center.y - bar * 0.5f, frame.width * 0.60f, bar), mark);
+        Fill(new Rect(frame.center.x - bar * 0.5f, frame.y + frame.height * 0.14f, bar, frame.height * 0.72f), mark);
     }
 
     /// <summary>A menu button drawn in the game's palette. Returns true on click.</summary>

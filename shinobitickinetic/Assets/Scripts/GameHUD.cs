@@ -281,7 +281,7 @@ public class GameHUD : MonoBehaviour
         GameUI.Fill(new Rect(cx + gap, cy - thickness * 0.5f, length, thickness), color);
         GameUI.Fill(new Rect(cx - thickness * 0.5f, cy - gap - length, thickness, length), color);
         GameUI.Fill(new Rect(cx - thickness * 0.5f, cy + gap, thickness, length), color);
-        GameUI.Diamond(new Vector2(cx, cy), 2.4f * k, color);
+        GameUI.Shuriken(new Vector2(cx, cy), 6.5f * k, color);
     }
 
     void DrawObjective(float x, float y, float k)
@@ -341,6 +341,7 @@ public class GameHUD : MonoBehaviour
                 else pipColor = Color.Lerp(GameUI.PipIdle, GameUI.Jade, guard.Awareness);
             }
 
+            // Diamonds: a shuriken drawn this small reads as an X, not a star.
             GameUI.Diamond(new Vector2(card.xMax - pad - pip - i * (pip + 6f * k), card.y + 84f * k), pip * 0.5f, pipColor);
         }
     }

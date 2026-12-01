@@ -18,7 +18,7 @@ public class TitleScreen : MonoBehaviour
 
     // Panel size, in 1080p design pixels.
     const float PanelWidth = 640f;
-    const float PanelHeight = 268f;
+    const float PanelHeight = 314f;
 
     static TitleScreen instance;
     static bool shown;                 // Once per play session
@@ -143,25 +143,29 @@ public class TitleScreen : MonoBehaviour
         float pad = 36f * k;
         float innerWidth = panel.width - pad * 2f;
 
-        GameUI.Label(new Rect(panel.x + pad, panel.y + pad, innerWidth, 64f * k),
+        // The stamp above the title is the front door's one flourish.
+        float seal = 48f * k;
+        GameUI.Seal(new Rect(panel.center.x - seal * 0.5f, panel.y + pad, seal, seal), GameUI.Vermilion, k);
+
+        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 56f * k, innerWidth, 56f * k),
                      "SHINOBI",
                      GameUI.Style(44, FontStyle.Bold, TextAnchor.MiddleCenter), GameUI.Paper);
 
-        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 68f * k, innerWidth, 24f * k),
+        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 116f * k, innerWidth, 24f * k),
                      objective,
                      GameUI.Style(14, FontStyle.Normal, TextAnchor.MiddleCenter), GameUI.Paper);
 
-        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 96f * k, innerWidth, 16f * k),
+        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 144f * k, innerWidth, 16f * k),
                      "Guards cannot see you in shadow.",
                      GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleCenter), GameUI.Muted);
 
-        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 124f * k, innerWidth, 16f * k),
+        GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 172f * k, innerWidth, 16f * k),
                      "ENTER  START",
                      GameUI.Style(10, FontStyle.Normal, TextAnchor.MiddleCenter), GameUI.Muted);
 
         float buttonWidth = 190f * k;
         float buttonGap = 14f * k;
-        float buttonY = panel.y + pad + 148f * k;
+        float buttonY = panel.y + pad + 196f * k;
         float buttonX = panel.center.x - buttonWidth - buttonGap * 0.5f;
 
         if (GameUI.Button(new Rect(buttonX, buttonY, buttonWidth, 46f * k), "START",
