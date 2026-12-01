@@ -14,8 +14,7 @@ public class ShadowStepAbility : MonoBehaviour
 {
     [Header("References")]
     [SerializeField] Camera aimCamera;
-    [SerializeField] Transform marker;            // Placeholder object showing the landing spot (a sphere etc.)
-    [SerializeField] Renderer markerRenderer;
+    [SerializeField] Transform marker;            // Old landing-sphere placeholder; kept disabled (see Awake)
 
     [Header("Checks")]
     [SerializeField] LayerMask groundMask;        // Surfaces you can warp onto. 0 = all terrain layers
@@ -38,9 +37,6 @@ public class ShadowStepAbility : MonoBehaviour
     static readonly RaycastHit[] PathHits = new RaycastHit[32];
     static readonly Collider[] FitHits = new Collider[16];
 
-    static readonly int BaseColorID = Shader.PropertyToID("_BaseColor");
-    static readonly int ColorID = Shader.PropertyToID("_Color");
-
     CharacterController cc;
     ShinobiPlayerController playerController;
     LayerMask aimMask;      // Effective groundMask (surfaces you can warp onto)
@@ -49,7 +45,6 @@ public class ShadowStepAbility : MonoBehaviour
     float nextStepTime;
     Vector3 targetPoint;
     bool targetValid;
-    MaterialPropertyBlock mpb;
 
     void Awake()
     {
@@ -65,8 +60,7 @@ public class ShadowStepAbility : MonoBehaviour
         solidMask = BuildSolidMask();   // Wall/overlap checks always use all terrain regardless of groundMask
         fitMask = solidMask.value | EnemyLayerMask().value;
 
-        mpb = new MaterialPropertyBlock();
-        HideMarker();
+        HideMarker();   // The landing marker is never shown (see HideMarker)
     }
 
     // Hit terrain whether it is on Default or Environment
@@ -133,8 +127,6 @@ public class ShadowStepAbility : MonoBehaviour
         bool pathClear = !requireClearPath || HasClearPathTo(feet);
 
         targetValid = isFloor && inRange && inShadow && canFit && pathClear;
-
-        ShowMarker(feet, targetValid);
     }
 
     /// <summary>Nearest non-self collider hit by the center ray.</summary>
@@ -258,21 +250,9 @@ public class ShadowStepAbility : MonoBehaviour
     public bool StepReady => targetValid && Time.time >= nextStepTime;
 
     // ---------- Marker ----------
-    void ShowMarker(Vector3 position, bool valid)
-    {
-        if (marker == null) return;
-
-        if (!marker.gameObject.activeSelf) marker.gameObject.SetActive(true);
-        marker.position = position + Vector3.up * 0.02f;
-
-        if (markerRenderer == null) return;
-        Color color = valid ? Color.cyan : Color.red;
-        markerRenderer.GetPropertyBlock(mpb);
-        mpb.SetColor(BaseColorID, color);   // URP Lit
-        mpb.SetColor(ColorID, color);       // Compatibility
-        markerRenderer.SetPropertyBlock(mpb);
-    }
-
+    // The landing sphere is deliberately never drawn: it sat on the aim point and hid both
+    // the target and the reticle, which made aiming worse. Readiness is still reported by
+    // the HUD's SHADOW STEP row, which reads StepReady.
     void HideMarker()
     {
         if (marker != null && marker.gameObject.activeSelf)

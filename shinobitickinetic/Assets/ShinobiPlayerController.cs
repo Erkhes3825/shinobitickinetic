@@ -17,6 +17,13 @@ public class ShinobiPlayerController : MonoBehaviour
     [SerializeField] private float gravity = -20.0f;
     [SerializeField] private float jumpHeight = 2.0f;
 
+    [Header("Facing")]
+    // FPS-style: the body turns with the camera, so forward always goes where you look
+    // and strafing keeps the body facing the reticle. Turn off for the older style where
+    // the character only faces the direction it travels.
+    [SerializeField] private bool faceCamera = true;
+    [SerializeField] private float faceCameraTurnSpeed = 22.0f;   // Faster than the body's own turns, so the aim never lags far behind
+
     [Header("Lock-on")]
     [SerializeField] private float lockOnRange = 25.0f;
     [SerializeField] private LayerMask enemyLayer;   // Set the enemy layer (e.g. Enemy)
@@ -290,20 +297,30 @@ public class ShinobiPlayerController : MonoBehaviour
         if (inputDir.magnitude >= 0.1f)
         {
             // Build the move vector relative to the camera
-            float targetAngle = Mathf.Atan2(inputDir.x, inputDir.z) * Mathf.Rad2Deg + GetCameraYaw();
+            float cameraYaw = GetCameraYaw();
+            float targetAngle = Mathf.Atan2(inputDir.x, inputDir.z) * Mathf.Rad2Deg + cameraYaw;
             Vector3 moveDir = Quaternion.Euler(0f, targetAngle, 0f) * Vector3.forward;
 
-            // Face the travel direction unless locked on
-            if (currentTarget == null)
+            // Face the travel direction unless locked on or following the camera
+            if (currentTarget == null && !faceCamera)
             {
                 Quaternion targetRotation = Quaternion.Euler(0f, targetAngle, 0f);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation,
                                                       Time.deltaTime * rotationSpeed);
             }
 
-            horizontalVelocity = currentTarget == null
+            // Walking along the body's facing avoids sideways sliding while turning; once the
+            // body follows the camera that is the camera's forward, so strafing needs moveDir.
+            horizontalVelocity = currentTarget == null && !faceCamera
                 ? ForwardMove(targetAngle, moveSpeed * inputDir.magnitude)
                 : moveDir.normalized * (moveSpeed * inputDir.magnitude);
+        }
+
+        // FPS-style: the body follows the camera even when standing still
+        if (faceCamera && currentTarget == null)
+        {
+            transform.rotation = Quaternion.Slerp(transform.rotation,
+                Quaternion.Euler(0f, GetCameraYaw(), 0f), Time.deltaTime * faceCameraTurnSpeed);
         }
 
         // Face the locked enemy

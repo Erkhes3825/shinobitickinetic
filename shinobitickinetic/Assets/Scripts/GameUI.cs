@@ -216,23 +216,6 @@ public static class GameUI
         GUI.matrix = previous;
     }
 
-    /// <summary>A throwing star: two thin blades crossed at the centre.</summary>
-    public static void Shuriken(Vector2 center, float radius, Color color)
-    {
-        Matrix4x4 previous = GUI.matrix;
-        float length = radius * 2.1f;
-        float thickness = radius * 0.42f;
-
-        for (int i = 0; i < 2; i++)
-        {
-            GUI.matrix = previous;
-            GUIUtility.RotateAroundPivot(45f + 90f * i, center);
-            Fill(new Rect(center.x - length * 0.5f, center.y - thickness * 0.5f, length, thickness), color);
-        }
-
-        GUI.matrix = previous;
-    }
-
     /// <summary>A hanko seal: a vermilion stamp with a paper frame, and a brush mark when
     /// it is large enough to read.</summary>
     public static void Seal(Rect rect, Color color, float k)

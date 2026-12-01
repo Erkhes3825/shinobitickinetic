@@ -273,6 +273,10 @@ public class GameHUD : MonoBehaviour
     {
         Color color = KunaiReady ? GameUI.Paper : new Color(GameUI.Paper.r, GameUI.Paper.g, GameUI.Paper.b, 0.40f);
 
+        // The centre mark reports Shadow Step, so a warp can be read at the aim point
+        // without looking away to the abilities card.
+        bool warpReady = shadowStep != null && shadowStep.StepReady;
+
         float gap = 6f * k;
         float length = 10f * k;
         float thickness = 1.5f * k;
@@ -281,7 +285,9 @@ public class GameHUD : MonoBehaviour
         GameUI.Fill(new Rect(cx + gap, cy - thickness * 0.5f, length, thickness), color);
         GameUI.Fill(new Rect(cx - thickness * 0.5f, cy - gap - length, thickness, length), color);
         GameUI.Fill(new Rect(cx - thickness * 0.5f, cy + gap, thickness, length), color);
-        GameUI.Shuriken(new Vector2(cx, cy), 6.5f * k, color);
+        // A small crisp mark: a drawn star aliases to a blob at this size, which makes aiming worse.
+        Color centre = warpReady ? GameUI.Vermilion : new Color(GameUI.Paper.r, GameUI.Paper.g, GameUI.Paper.b, 0.30f);
+        GameUI.Diamond(new Vector2(cx, cy), (warpReady ? 3.1f : 2.4f) * k, centre);
     }
 
     void DrawObjective(float x, float y, float k)
