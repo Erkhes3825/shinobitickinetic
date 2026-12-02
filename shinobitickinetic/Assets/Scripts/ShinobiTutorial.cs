@@ -32,7 +32,6 @@ public class ShinobiTutorial : MonoBehaviour
     ShadowStepAbility shadowStep;
     Camera view;
     BreakableLight[] lamps = System.Array.Empty<BreakableLight>();
-    EnemyAI[] guards = System.Array.Empty<EnemyAI>();
 
     Vector3 startPosition;
     float lastYaw;
@@ -112,7 +111,6 @@ public class ShinobiTutorial : MonoBehaviour
         delayUntil = Time.unscaledTime + StartDelay;
 
         lamps = FindObjectsByType<BreakableLight>(FindObjectsSortMode.None);
-        guards = FindObjectsByType<EnemyAI>(FindObjectsSortMode.None);
 
         if (lamps.Length == 0) step = Step.Warp;   // No lamp to teach with
     }

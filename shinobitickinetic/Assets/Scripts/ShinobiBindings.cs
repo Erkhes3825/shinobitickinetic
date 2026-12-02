@@ -80,11 +80,7 @@ public static class ShinobiBindings
     public static string Key(string id)
     {
         Entry entry = Find(id);
-        if (entry == null) return "?";
-
-        int index = ShinobiInputDevice.UsingGamepad && entry.PadIndex >= 0 ? entry.PadIndex : entry.Index;
-        string raw = entry.Action.GetBindingDisplayString(index, InputBinding.DisplayStringOptions.DontIncludeInteractions);
-        return Shorten(raw);
+        return entry == null ? "?" : Key(entry);
     }
 
     /// <summary>The device-specific label of a raw binding index, for the controls page.</summary>

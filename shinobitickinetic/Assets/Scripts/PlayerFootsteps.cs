@@ -9,9 +9,9 @@ using UnityEngine;
 [RequireComponent(typeof(CharacterController))]
 public class PlayerFootsteps : MonoBehaviour
 {
-    [SerializeField] float minInterval = 0.62f;   // Cadence at a walk
-    [SerializeField] float maxInterval = 0.32f;   // Cadence at a run
-    [SerializeField] float maxSpeed = 9f;         // Speed that reaches the fast cadence
+    const float MinInterval = 0.62f;   // Cadence at a walk
+    const float MaxInterval = 0.32f;   // Cadence at a run
+    const float MaxSpeed = 9f;         // Speed that reaches the fast cadence
 
     CharacterController controller;
     float nextStep;
@@ -40,8 +40,8 @@ public class PlayerFootsteps : MonoBehaviour
 
         if (Time.time < nextStep) return;
 
-        float t = Mathf.InverseLerp(1f, maxSpeed, speed);
-        nextStep = Time.time + Mathf.Lerp(minInterval, maxInterval, t);
+        float t = Mathf.InverseLerp(1f, MaxSpeed, speed);
+        nextStep = Time.time + Mathf.Lerp(MinInterval, MaxInterval, t);
         ShinobiAudio.Step(transform.position);
     }
 }

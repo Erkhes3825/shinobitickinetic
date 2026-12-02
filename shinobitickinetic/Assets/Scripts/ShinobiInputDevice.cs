@@ -14,14 +14,8 @@ public class ShinobiInputDevice : MonoBehaviour
     /// <summary>True while the last input came from a gamepad.</summary>
     public static bool UsingGamepad { get; private set; }
 
-    static ShinobiInputDevice instance;
-
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics()
-    {
-        instance = null;
-        UsingGamepad = false;
-    }
+    static void ResetStatics() => UsingGamepad = false;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -33,17 +27,7 @@ public class ShinobiInputDevice : MonoBehaviour
         go.AddComponent<ShinobiInputDevice>();
     }
 
-    void Awake()
-    {
-        if (instance != null && instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-
-        instance = this;
-        DontDestroyOnLoad(gameObject);
-    }
+    void Awake() => DontDestroyOnLoad(gameObject);
 
     void Update()
     {

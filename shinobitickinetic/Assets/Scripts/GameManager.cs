@@ -337,14 +337,12 @@ public class GameManager : MonoBehaviour
     {
         float buttonY = panel.yMax - pad - 50f * k;
         float buttonHeight = 46f * k;
-        float gap = 12f * k;
 
-        bool won = State == GameState.Won;
+        // CONTINUE only appears on a lost run that has cover to return to.
         bool canContinue = CanContinue;
-
-        int count = canContinue ? (won ? 3 : 4) : 3;
+        int count = canContinue ? 4 : 3;
         float width = count == 4 ? 158f * k : 180f * k;
-        float total = width * count + gap * (count - 1f);
+        float total = width * count + 12f * k * (count - 1f);
         float x = panel.center.x - total * 0.5f;
 
         GameUI.Label(new Rect(panel.x + pad, buttonY - 24f * k, panel.width - pad * 2f, 16f * k),
@@ -353,38 +351,24 @@ public class GameManager : MonoBehaviour
 
         if (canContinue)
         {
-            if (GameUI.Button(new Rect(x, buttonY, width, buttonHeight), "CONTINUE",
-                              GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), true, k))
-                ContinueFromCover();
-
-            x += width + gap;
+            if (ResultButton(ref x, buttonY, width, buttonHeight, k, "CONTINUE", true)) ContinueFromCover();
+            if (ResultButton(ref x, buttonY, width, buttonHeight, k, "RETRY", false)) Restart();
         }
-        else
+        else if (ResultButton(ref x, buttonY, width, buttonHeight, k, "RETRY", true))
         {
-            if (GameUI.Button(new Rect(x, buttonY, width, buttonHeight), "RETRY",
-                              GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), true, k))
-                Restart();
-
-            x += width + gap;
+            Restart();
         }
 
-        if (canContinue)
-        {
-            if (GameUI.Button(new Rect(x, buttonY, width, buttonHeight), "RETRY",
-                              GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
-                Restart();
+        if (ResultButton(ref x, buttonY, width, buttonHeight, k, "TITLE SCREEN", false)) TitleScreen.ReturnToTitle();
+        if (ResultButton(ref x, buttonY, width, buttonHeight, k, "QUIT", false)) QuitToDesktop();
+    }
 
-            x += width + gap;
-        }
-
-        if (GameUI.Button(new Rect(x, buttonY, width, buttonHeight), "TITLE SCREEN",
-                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
-            TitleScreen.ReturnToTitle();
-
-        x += width + gap;
-
-        if (GameUI.Button(new Rect(x, buttonY, width, buttonHeight), "QUIT",
-                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
-            QuitToDesktop();
+    // Draws one result button and advances to the next slot.
+    static bool ResultButton(ref float x, float y, float width, float height, float k, string label, bool primary)
+    {
+        bool clicked = GameUI.Button(new Rect(x, y, width, height), label,
+                                     GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), primary, k);
+        x += width + 12f * k;
+        return clicked;
     }
 }

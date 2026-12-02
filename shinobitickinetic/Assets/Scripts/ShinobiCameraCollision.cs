@@ -12,15 +12,10 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class ShinobiCameraCollision : MonoBehaviour
 {
-    [SerializeField] float cameraRadius = 0.3f;      // Gap kept between the camera and a wall
-    [SerializeField] float chestOffset = 1.2f;       // Line of sight resolves to the player's chest
-
-    static ShinobiCameraCollision instance;
+    const float CameraRadius = 0.3f;    // Gap kept between the camera and a wall
+    const float ChestOffset = 1.2f;     // Line of sight resolves to the player's chest
 
     CinemachineDeoccluder deoccluder;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => instance = null;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Boot()
@@ -32,17 +27,7 @@ public class ShinobiCameraCollision : MonoBehaviour
         go.AddComponent<ShinobiCameraCollision>();
     }
 
-    void Awake()
-    {
-        if (instance != null && instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-
-        instance = this;
-        DontDestroyOnLoad(gameObject);
-    }
+    void Awake() => DontDestroyOnLoad(gameObject);
 
     // Runs until a camera exists; a scene reload destroys the old one, so it is re-acquired.
     void Update()
@@ -65,14 +50,14 @@ public class ShinobiCameraCollision : MonoBehaviour
 
         var avoid = deoccluder.AvoidObstacles;
         avoid.Enabled = true;
-        avoid.CameraRadius = cameraRadius;
+        avoid.CameraRadius = CameraRadius;
         avoid.Strategy = CinemachineDeoccluder.ObstacleAvoidance.ResolutionStrategy.PullCameraForward;
         avoid.MinimumOcclusionTime = 0f;
         avoid.SmoothingTime = 0.08f;
         avoid.Damping = 0.25f;
         avoid.DampingWhenOccluded = 0.06f;
         avoid.UseFollowTarget.Enabled = true;    // Resolve towards the ninja, not a missing LookAt
-        avoid.UseFollowTarget.YOffset = chestOffset;
+        avoid.UseFollowTarget.YOffset = ChestOffset;
         deoccluder.AvoidObstacles = avoid;
 
         return true;

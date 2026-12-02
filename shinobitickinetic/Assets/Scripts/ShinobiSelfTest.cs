@@ -85,10 +85,6 @@ public class ShinobiSelfTest : MonoBehaviour
             yield return MoveToGuard();
             yield return Shot("03_guard_cone");
 
-            TiltCamera(20f);
-            yield return new WaitForSecondsRealtime(0.35f);
-            yield return Shot("03b_guard_cone_side");
-
             ReturnToStart();
             yield return new WaitForSecondsRealtime(0.4f);
 
@@ -103,15 +99,6 @@ public class ShinobiSelfTest : MonoBehaviour
 
             PauseMenu.Close();
             yield return new WaitForSecondsRealtime(0.3f);
-
-            // A warp-sized puff, framed so the effect itself can be inspected.
-            Camera view = Camera.main;
-            if (view != null)
-            {
-                ShinobiVfx.Smoke(view.transform.position + view.transform.forward * 3.5f, 0.5f, 12);
-                yield return new WaitForSecondsRealtime(0.08f);
-                yield return Shot("09_puff");
-            }
 
             GameManager.Instance.Win("CLEAR!");
             yield return Shot("07_won");

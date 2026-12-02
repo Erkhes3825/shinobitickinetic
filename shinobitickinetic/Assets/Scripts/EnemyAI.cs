@@ -62,9 +62,6 @@ public class EnemyAI : MonoBehaviour
     /// <summary>Full width of the view cone in degrees (used by the vision cone).</summary>
     public float ViewAngle => viewAngle;
 
-    /// <summary>True while this guard is walking to the last known position.</summary>
-    public bool IsSearching => state == State.Search;
-
     /// <summary>True while this guard is actively chasing (used by the HUD).</summary>
     public bool IsChasing => state == State.Chase;
 

@@ -23,10 +23,6 @@ public class PauseMenu : MonoBehaviour
     static PauseMenu instance;
     static Page page = Page.Main;
 
-    static readonly List<KeyValuePair<string, string>> controlRows = new List<KeyValuePair<string, string>>();
-    static string parsedHint = "";
-    static int parsedVersion = -1;
-
     float resumeTimeScale = 1f;
     string stageObjective = "Stage 01";
     string rebindingId = "";
@@ -37,9 +33,6 @@ public class PauseMenu : MonoBehaviour
         instance = null;
         IsOpen = false;
         page = Page.Main;
-        parsedHint = "";
-        parsedVersion = -1;
-        controlRows.Clear();
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -76,7 +69,6 @@ public class PauseMenu : MonoBehaviour
         resumeTimeScale = 1f;
         page = Page.Main;
         rebindingId = "";
-        parsedHint = "";
     }
 
     void Update()
@@ -316,22 +308,15 @@ public class PauseMenu : MonoBehaviour
                             "CONTROLS", GameUI.Muted,
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), k);
 
-        ParseControls();
-
         float rowHeight = 26f * k;
         float rowY = panel.y + pad + 26f * k;
 
-        for (int i = 0; i < controlRows.Count; i++)
-        {
-            KeyValuePair<string, string> row = controlRows[i];
-            GameUI.Keycap(new Rect(x, rowY, GameUI.KeycapSize * k, GameUI.KeycapSize * k), row.Key, k);
+        ControlRow(x, ref rowY, rowHeight, width, k,
+                   ShinobiInputDevice.UsingGamepad ? "L-STICK" : "WASD", "Move");
 
-            GameUI.Label(new Rect(x + 96f * k, rowY, width - 96f * k, GameUI.KeycapSize * k),
-                         row.Value,
-                         GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Paper);
-
-            rowY += rowHeight;
-        }
+        IReadOnlyList<ShinobiBindings.Entry> entries = ShinobiBindings.All;
+        for (int i = 0; i < entries.Count; i++)
+            ControlRow(x, ref rowY, rowHeight, width, k, ShinobiBindings.Key(entries[i]), entries[i].Label);
 
         float noteY = rowY + 12f * k;
         GameUI.Label(new Rect(x, noteY, width, 16f * k),
@@ -340,9 +325,18 @@ public class PauseMenu : MonoBehaviour
         GameUI.Label(new Rect(x, noteY + 18f * k, width, 16f * k),
                      "Shadow Step needs a shadowed landing spot.",
                      GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Muted);
-        GameUI.Label(new Rect(x, noteY + 36f * k, width, 16f * k),
-                     "Rebind anything on the CONTROLS page.",
-                     GameUI.Style(10, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Muted);
+    }
+
+    // One key and its action, in the same order as the bindings themselves.
+    static void ControlRow(float x, ref float rowY, float rowHeight, float width, float k, string key, string label)
+    {
+        GameUI.Keycap(new Rect(x, rowY, GameUI.KeycapSize * k, GameUI.KeycapSize * k), key, k);
+
+        GameUI.Label(new Rect(x + 96f * k, rowY, width - 96f * k, GameUI.KeycapSize * k),
+                     label,
+                     GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Paper);
+
+        rowY += rowHeight;
     }
 
     void DrawOptions(Rect panel, float k)
@@ -447,7 +441,6 @@ public class PauseMenu : MonoBehaviour
                           GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
         {
             ShinobiBindings.ResetAll();
-            parsedHint = "";   // Force the summary to re-read the keys
         }
     }
 
@@ -466,11 +459,7 @@ public class PauseMenu : MonoBehaviour
                           GameUI.Style(11, FontStyle.Bold, TextAnchor.MiddleCenter), listening, k))
         {
             rebindingId = entry.Id;
-            ShinobiBindings.Rebind(entry, () =>
-            {
-                rebindingId = "";
-                parsedHint = "";   // The control line and pause rows must show the new key
-            });
+            ShinobiBindings.Rebind(entry, () => rebindingId = "");
         }
     }
 
@@ -517,33 +506,5 @@ public class PauseMenu : MonoBehaviour
             toggle();
 
         GameUI.Fill(new Rect(x, y + height + 4f * k, width, 1f * k), GameUI.PanelLine);
-    }
-
-    // GameManager.ControlsHint is the single source: "Key Action | Key Action | ...".
-    // Re-parsed when the bindings or the device change, so the rows are never stale.
-    static void ParseControls()
-    {
-        string hint = GameManager.ControlsHint;
-        if (hint == parsedHint && parsedVersion == ShinobiBindings.Version && controlRows.Count > 0) return;
-
-        parsedHint = hint;
-        parsedVersion = ShinobiBindings.Version;
-        controlRows.Clear();
-
-        string[] entries = hint.Split('|');
-        for (int i = 0; i < entries.Length; i++)
-        {
-            string entry = entries[i].Trim();
-            if (entry.Length == 0) continue;
-
-            int split = entry.IndexOf(' ');
-            if (split <= 0)
-            {
-                controlRows.Add(new KeyValuePair<string, string>(entry, ""));
-                continue;
-            }
-
-            controlRows.Add(new KeyValuePair<string, string>(entry.Substring(0, split), entry.Substring(split + 1).Trim()));
-        }
     }
 }
