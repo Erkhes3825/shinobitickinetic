@@ -60,9 +60,14 @@ public class ShadowStepAbility : MonoBehaviour
     float nextStepTime;
     Vector3 targetPoint;
     bool targetValid;
+    int stepsTaken;
 
     void Awake()
     {
+        // The gamepad needs a warp button too; it sits next to the other face buttons.
+        if (stepAction.bindings.Count == 1)
+            stepAction.AddBinding("<Gamepad>/buttonWest");
+
         cc = GetComponent<CharacterController>();
         playerController = GetComponent<ShinobiPlayerController>();
         if (aimCamera == null) aimCamera = Camera.main;
@@ -97,6 +102,7 @@ public class ShadowStepAbility : MonoBehaviour
 
     void OnEnable()
     {
+        ShinobiBindings.Register("step", "Shadow Step", stepAction, 0, 1);
         stepAction.Enable();
         stepAction.performed += OnStep;
     }
@@ -139,7 +145,8 @@ public class ShadowStepAbility : MonoBehaviour
         if (TryEvaluateAimPoint(aimCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)), out feet))
             return true;
 
-        int rings = Mathf.Clamp(aimAssistRings, 0, MaxAssistRings);
+        // The options screen can turn the assist off for players who want a strict reticle.
+        int rings = GameOptions.AimAssist ? Mathf.Clamp(aimAssistRings, 0, MaxAssistRings) : 0;
         if (aimAssistRadius <= 0f || rings == 0) return false;
 
         // Keep the sample ring round on screen instead of stretched by the aspect ratio
@@ -290,6 +297,8 @@ public class ShadowStepAbility : MonoBehaviour
 
     void Teleport(Vector3 feetPosition)
     {
+        Vector3 from = transform.position;
+
         // transform.position is the capsule center, not the feet.
         // Compute the center so the feet land on the target (keeps the body above ground)
         Vector3 pivotOffset = Vector3.up * (cc.height * 0.5f - cc.center.y);
@@ -302,11 +311,26 @@ public class ShadowStepAbility : MonoBehaviour
 
         if (playerController != null) playerController.ResetVerticalVelocity();
 
+        stepsTaken++;
+
+        // Smoke at both ends makes the warp readable, not a teleport glitch.
+        ShinobiVfx.Smoke(from + Vector3.up * 0.3f, 0.26f, 6);
+        ShinobiVfx.Smoke(feetPosition + Vector3.up * 0.3f, 0.30f, 7);
+        ShinobiAudio.Warp(feetPosition);
+
+        // The spot you warped into is the cover the retry offer returns you to.
+        if (GameManager.Instance != null)
+            GameManager.Instance.SetCheckpoint(pivotPosition, transform.rotation);
+
         targetValid = false;
         HideMarker();
-
-        // TODO: vanish/appear VFX, SFX, brief invulnerability
     }
+
+    /// <summary>How many warps this run has made (used by the first-run hints).</summary>
+    public int StepsTaken => stepsTaken;
+
+    /// <summary>Whether the reticle currently has a valid shadowed landing spot.</summary>
+    public bool HasTarget => targetValid;
 
     /// <summary>True when a shadow target is under the reticle and the cooldown is over (used by the HUD).</summary>
     public bool StepReady => targetValid && Time.time >= nextStepTime;

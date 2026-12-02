@@ -40,6 +40,8 @@ public class KunaiThrower : MonoBehaviour
         // Throw: left mouse click or gamepad right trigger only
         throwAction.AddBinding("<Mouse>/leftButton");
         throwAction.AddBinding("<Gamepad>/rightTrigger");
+
+        ShinobiBindings.Register("throw", "Kunai", throwAction, 0, 1);
     }
 
     void OnEnable()
@@ -62,6 +64,7 @@ public class KunaiThrower : MonoBehaviour
         if (Time.time < nextThrowTime || kunaiPrefab == null || aimCamera == null) return;
         if (Cursor.lockState != CursorLockMode.Locked) return;   // Do not throw while the cursor is unlocked
         nextThrowTime = Time.time + cooldown;
+        ShinobiAudio.Throw(transform.position);
 
         // Exclude the player's own layer from aiming and hits (guards against a bad aim mask).
         // If it is still on Default, excluding it would also exclude walls, so do nothing

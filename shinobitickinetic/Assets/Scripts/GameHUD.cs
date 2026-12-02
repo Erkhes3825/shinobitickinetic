@@ -388,9 +388,11 @@ public class GameHUD : MonoBehaviour
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), k);
 
         float rowWidth = card.width - pad * 2f;
-        AbilityRow(card.x + pad, card.y + 38f * k, rowWidth, k, "LMB", "KUNAI", kunaiState);
-        AbilityRow(card.x + pad, card.y + 68f * k, rowWidth, k, "F", "SHADOW STEP", stepState);
-        AbilityRow(card.x + pad, card.y + 98f * k, rowWidth, k, "SHIFT", "DASH", dashState);
+
+        // The keys come from the live bindings, so a rebind or a gamepad updates the HUD.
+        AbilityRow(card.x + pad, card.y + 38f * k, rowWidth, k, ShinobiBindings.Key("throw"), "KUNAI", kunaiState);
+        AbilityRow(card.x + pad, card.y + 68f * k, rowWidth, k, ShinobiBindings.Key("step"), "SHADOW STEP", stepState);
+        AbilityRow(card.x + pad, card.y + 98f * k, rowWidth, k, ShinobiBindings.Key("dash"), "DASH", dashState);
     }
 
     // Names start at a fixed column so the three rows read as a table.

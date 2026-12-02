@@ -47,9 +47,23 @@ public class EnemyAI : MonoBehaviour
     float lostTimer;
     int waypointIndex;
     Vector3 lastKnownPos;
+    Vector3 spawnPosition;
+    Quaternion spawnRotation;
 
     /// <summary>0..1 awareness of the player (used by the HUD).</summary>
     public float Awareness => awareness;
+
+    /// <summary>The guard's eye transform (used by the vision cone).</summary>
+    public Transform Eyes => eyes != null ? eyes : transform;
+
+    /// <summary>How far this guard sees (used by the vision cone).</summary>
+    public float ViewDistance => viewDistance;
+
+    /// <summary>Full width of the view cone in degrees (used by the vision cone).</summary>
+    public float ViewAngle => viewAngle;
+
+    /// <summary>True while this guard is walking to the last known position.</summary>
+    public bool IsSearching => state == State.Search;
 
     /// <summary>True while this guard is actively chasing (used by the HUD).</summary>
     public bool IsChasing => state == State.Chase;
@@ -61,6 +75,9 @@ public class EnemyAI : MonoBehaviour
     {
         agent = GetComponent<NavMeshAgent>();
         if (eyes == null) eyes = transform;
+
+        spawnPosition = transform.position;
+        spawnRotation = transform.rotation;
         // Unset means the shared rule: everything except the player, the guards and the UI
         if (occluderMask.value == 0) occluderMask = ShadowUtility.DefaultOccluders();
     }
@@ -202,6 +219,7 @@ public class EnemyAI : MonoBehaviour
     {
         state = State.Suspicious;
         agent.isStopped = true;   // Stop and look at the suspicious direction
+        ShinobiAudio.Alert(transform.position);
     }
 
     void TickSuspicious()
@@ -217,6 +235,26 @@ public class EnemyAI : MonoBehaviour
         agent.isStopped = false;
         agent.speed = chaseSpeed;
         lostTimer = 0f;
+
+        ShinobiAudio.Spotted(transform.position);
+        RunStats.Spotted();
+    }
+
+    /// <summary>Back to the start of the patrol, used by the retry-from-cover offer.</summary>
+    public void ResetGuard()
+    {
+        awareness = 0f;
+        lostTimer = 0f;
+        timer = 0f;
+        waypointIndex = 0;
+
+        if (agent.isOnNavMesh && NavMesh.SamplePosition(spawnPosition, out NavMeshHit spot, 2f, NavMesh.AllAreas))
+            agent.Warp(spot.position);
+        else
+            transform.position = spawnPosition;
+
+        transform.rotation = spawnRotation;
+        EnterPatrol();
     }
 
     void TickChase(bool seen)

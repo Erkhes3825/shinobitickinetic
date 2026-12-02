@@ -105,6 +105,12 @@ public class TitleScreen : MonoBehaviour
         Cursor.visible = false;
     }
 
+    /// <summary>Dismiss the front door and begin the run (the START button and the smoke test).</summary>
+    public static void Begin()
+    {
+        if (instance != null) instance.StartGame();
+    }
+
     /// <summary>Abandon the run and go back to the front door. The stage reloads, so the
     /// next START begins a fresh attempt instead of resuming the abandoned one.</summary>
     public static void ReturnToTitle()

@@ -83,6 +83,9 @@ public class Kunai : MonoBehaviour
         var breakable = hit.collider.GetComponentInParent<BreakableLight>();
         if (breakable != null) breakable.Break();
 
+        ShinobiAudio.Impact(hit.point);
+        ShinobiVfx.Sparks(hit.point, 5);
+
         // Place it so the tip sinks into the hit point
         transform.position = hit.point - direction * (tipOffset - embedDepth);
 

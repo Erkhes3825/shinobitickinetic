@@ -38,6 +38,10 @@ public class BreakableLight : MonoBehaviour
         IsBroken = true;
 
         if (sparks != null) sparks.Play();
+
+        ShinobiAudio.Glass(transform.position);
+        ShinobiVfx.Sparks(transform.position, 10);
+
         Broken?.Invoke(transform.position, noiseRadius);
         StartCoroutine(FlickerOff());
     }

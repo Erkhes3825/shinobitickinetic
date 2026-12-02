@@ -47,6 +47,7 @@ public class ShinobiPlayerController : MonoBehaviour
     private CharacterController controller;
     private float verticalVelocity;
     private Coroutine slowMotionCoroutine;
+    private int dashes;
 
     // --- Input (keyboard / mouse / gamepad) ---
     private readonly InputAction moveAction = new InputAction("Move", InputActionType.Value);
@@ -81,6 +82,12 @@ public class ShinobiPlayerController : MonoBehaviour
 
         substituteAction.AddBinding("<Keyboard>/q");
         substituteAction.AddBinding("<Gamepad>/leftShoulder");
+
+        // Registered for the controls page and for prompts that name the right key.
+        ShinobiBindings.Register("jump", "Jump", jumpAction, 0, 1);
+        ShinobiBindings.Register("lockon", "Lock-on", lockOnAction, 0, 2);
+        ShinobiBindings.Register("dash", "Dash", dashAction, 0, 2);
+        ShinobiBindings.Register("substitute", "Substitute", substituteAction, 0, 1);
     }
 
     private void OnEnable()
@@ -208,6 +215,10 @@ public class ShinobiPlayerController : MonoBehaviour
         verticalVelocity = 0f;
         float elapsed = 0f;
 
+        dashes++;
+        ShinobiAudio.Dash(transform.position);
+        ShinobiVfx.Smoke(transform.position + Vector3.up * 0.2f, 0.20f, 5);
+
         while (currentTarget != null && elapsed < dashMaxDuration)
         {
             Vector3 direction = currentTarget.position - transform.position;
@@ -261,10 +272,15 @@ public class ShinobiPlayerController : MonoBehaviour
             destination = transform.position - transform.forward * substitutionDistance;
         }
 
+        Vector3 from = transform.position;
         controller.enabled = false;
         transform.SetPositionAndRotation(destination, rotation);
         controller.enabled = true;
         verticalVelocity = 0f;
+
+        ShinobiVfx.Smoke(from, 0.28f, 7);
+        ShinobiVfx.Smoke(destination, 0.28f, 7);
+        ShinobiAudio.Substitute(destination);
 
         // 3. Brief slow-motion flourish (never stacked by mashing)
         if (slowMotionCoroutine != null) StopCoroutine(slowMotionCoroutine);
@@ -349,6 +365,9 @@ public class ShinobiPlayerController : MonoBehaviour
 
     /// <summary>True while an enemy is locked on (used by the HUD).</summary>
     public bool HasLockOnTarget => currentTarget != null;
+
+    /// <summary>How many dashes this run has made (used by the first-run hints).</summary>
+    public int Dashes => dashes;
 
     /// <summary>Base move speed, aligned with the animation to avoid foot sliding.</summary>
     public float MoveSpeed => moveSpeed;

@@ -19,7 +19,6 @@ public class ShinobiLookControls : MonoBehaviour
     [Header("Sensitivity")]
     [SerializeField] float mouseDegreesPerPixel = 0.25f;
     [SerializeField] float stickDegreesPerSecond = 170f;
-    [SerializeField] bool invertY = false;
 
     [Header("Pitch")]
     [SerializeField] float minPitch = -20f;
@@ -79,15 +78,18 @@ public class ShinobiLookControls : MonoBehaviour
 
         Vector2 look = Vector2.zero;
 
+        // The options screen owns sensitivity and inversion, so they are live-editable.
+        float sensitivity = GameOptions.Sensitivity;
+
         if (Mouse.current != null)
-            look = Mouse.current.delta.ReadValue() * mouseDegreesPerPixel;
+            look = Mouse.current.delta.ReadValue() * (mouseDegreesPerPixel * sensitivity);
 
         if (Gamepad.current != null)
-            look += Gamepad.current.rightStick.ReadValue() * (stickDegreesPerSecond * Time.unscaledDeltaTime);
+            look += Gamepad.current.rightStick.ReadValue() * (stickDegreesPerSecond * sensitivity * Time.unscaledDeltaTime);
 
         if (look.sqrMagnitude < 0.000001f) return;
 
-        if (invertY) look.y = -look.y;
+        if (GameOptions.InvertY) look.y = -look.y;
 
         InputAxis horizontal = orbit.HorizontalAxis;
         horizontal.Value += look.x;
