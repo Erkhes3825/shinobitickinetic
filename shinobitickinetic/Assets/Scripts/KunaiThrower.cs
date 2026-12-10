@@ -61,8 +61,15 @@ public class KunaiThrower : MonoBehaviour
         if (logThrowSource && ctx.control != null)
             Debug.Log($"[KunaiThrower] Throw trigger: {ctx.control.path}");
 
-        if (Time.time < nextThrowTime || kunaiPrefab == null || aimCamera == null) return;
-        if (Cursor.lockState != CursorLockMode.Locked) return;   // Do not throw while the cursor is unlocked
+        TryThrow();
+    }
+
+    /// <summary>Throws when the cooldown is over. Used by the mouse/trigger and by voice
+    /// control (ShinobiVoice).</summary>
+    public bool TryThrow()
+    {
+        if (Time.time < nextThrowTime || kunaiPrefab == null || aimCamera == null) return false;
+        if (Cursor.lockState != CursorLockMode.Locked) return false;   // Do not throw while the cursor is unlocked
         nextThrowTime = Time.time + cooldown;
         ShinobiAudio.Throw(transform.position);
 
@@ -119,6 +126,7 @@ public class KunaiThrower : MonoBehaviour
         Kunai k = Instantiate(kunaiPrefab, spawnPos, Quaternion.LookRotation(dir));
         // Only layers in the mask are hit (never the caster)
         k.Launch(dir * throwSpeed, mask);
+        return true;
     }
 
     /// <summary>True when the throw cooldown is over (used by the HUD).</summary>

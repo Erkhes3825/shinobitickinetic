@@ -144,6 +144,17 @@ public class TitleScreen : MonoBehaviour
                               (Screen.height - panelHeight) * 0.5f,
                               panelWidth, panelHeight);
 
+        // A pair of brush circles frame the panel like an ensō drawn round a verse, with ink
+        // drops thrown off at the corners.
+        float ring = Mathf.Max(panel.width, panel.height) * 0.56f;
+        GameUI.Enso(panel.center, ring,
+                    new Color(GameUI.Vermilion.r, GameUI.Vermilion.g, GameUI.Vermilion.b, 0.42f));
+
+        GameUI.Splatter(new Vector2(panel.x - 54f * k, panel.y + 58f * k), 96f * k,
+                        new Color(GameUI.Paper.r, GameUI.Paper.g, GameUI.Paper.b, 0.12f), k, 3.4f);
+        GameUI.Splatter(new Vector2(panel.xMax + 42f * k, panel.yMax - 44f * k), 84f * k,
+                        new Color(GameUI.Vermilion.r, GameUI.Vermilion.g, GameUI.Vermilion.b, 0.18f), k, 8.1f);
+
         GameUI.ModalPanel(panel, GameUI.Vermilion, k);
 
         float pad = 36f * k;
@@ -157,16 +168,20 @@ public class TitleScreen : MonoBehaviour
                      "SHINOBI",
                      GameUI.Style(44, FontStyle.Bold, TextAnchor.MiddleCenter), GameUI.Paper);
 
+        // One dry brush stroke under the title.
+        GameUI.Brush(new Rect(panel.center.x - 150f * k, panel.y + pad + 112f * k, 300f * k, 4f * k),
+                     new Color(GameUI.Vermilion.r, GameUI.Vermilion.g, GameUI.Vermilion.b, 0.85f), k, 2.6f);
+
         GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 116f * k, innerWidth, 24f * k),
-                     objective,
+                     ShinobiText.Objective(objective),
                      GameUI.Style(14, FontStyle.Normal, TextAnchor.MiddleCenter), GameUI.Paper);
 
         GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 144f * k, innerWidth, 16f * k),
-                     "Guards cannot see you in shadow.",
+                     ShinobiText.T(ShinobiText.K.NoteShadows),
                      GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleCenter), GameUI.Muted);
 
         GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 172f * k, innerWidth, 16f * k),
-                     "ENTER  START",
+                     ShinobiText.T(ShinobiText.K.EnterStart),
                      GameUI.Style(10, FontStyle.Normal, TextAnchor.MiddleCenter), GameUI.Muted);
 
         float buttonWidth = 190f * k;
@@ -174,11 +189,12 @@ public class TitleScreen : MonoBehaviour
         float buttonY = panel.y + pad + 196f * k;
         float buttonX = panel.center.x - buttonWidth - buttonGap * 0.5f;
 
-        if (GameUI.Button(new Rect(buttonX, buttonY, buttonWidth, 46f * k), "START",
+        if (GameUI.Button(new Rect(buttonX, buttonY, buttonWidth, 46f * k), ShinobiText.T(ShinobiText.K.Start),
                           GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), true, k))
             StartGame();
 
-        if (GameUI.Button(new Rect(buttonX + buttonWidth + buttonGap, buttonY, buttonWidth, 46f * k), "QUIT",
+        if (GameUI.Button(new Rect(buttonX + buttonWidth + buttonGap, buttonY, buttonWidth, 46f * k),
+                          ShinobiText.T(ShinobiText.K.Quit),
                           GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
             GameManager.QuitToDesktop();
     }

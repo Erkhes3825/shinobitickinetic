@@ -29,6 +29,8 @@ public class GameHUD : MonoBehaviour
     const float AbilityWidth = 330f;
     const float AbilityHeight = 132f;
     const float AbilityKeyColumn = 62f;       // Key column width, so ability names line up
+    const float VoiceHintDelay = 1.5f;        // Seconds into the run before the hint appears
+    const float VoiceHintSeconds = 9f;        // How long the one-time hint stays up
 
     static readonly Readout NoAbility = new Readout("--", GameUI.Muted);
 
@@ -71,15 +73,19 @@ public class GameHUD : MonoBehaviour
         switch (threat)
         {
             case Threat.Spotted:
-                return new ThreatReadout("SPOTTED", "SPOTTED  -  BREAK LINE OF SIGHT", GameUI.Vermilion, true);
+                return new ThreatReadout(ShinobiText.T(ShinobiText.K.Spotted),
+                                         ShinobiText.T(ShinobiText.K.BannerSpotted), GameUI.Vermilion, true);
             case Threat.Alert:
-                return new ThreatReadout("ALERT", "A GUARD IS ABOUT TO SPOT YOU", GameUI.Vermilion, true);
+                return new ThreatReadout(ShinobiText.T(ShinobiText.K.Alert),
+                                         ShinobiText.T(ShinobiText.K.BannerAlert), GameUI.Vermilion, true);
             case Threat.Searching:
-                return new ThreatReadout("SEARCHING", "A GUARD IS SEARCHING", GameUI.Gold, false);
+                return new ThreatReadout(ShinobiText.T(ShinobiText.K.Searching),
+                                         ShinobiText.T(ShinobiText.K.BannerSearching), GameUI.Gold, false);
             case Threat.Suspicious:
-                return new ThreatReadout("SUSPICIOUS", "A GUARD IS GETTING SUSPICIOUS", GameUI.Gold, false);
+                return new ThreatReadout(ShinobiText.T(ShinobiText.K.Suspicious),
+                                         ShinobiText.T(ShinobiText.K.BannerSuspicious), GameUI.Gold, false);
             default:
-                return new ThreatReadout("HIDDEN", "", GameUI.Jade, false);
+                return new ThreatReadout(ShinobiText.T(ShinobiText.K.Hidden), "", GameUI.Jade, false);
         }
     }
 
@@ -116,6 +122,11 @@ public class GameHUD : MonoBehaviour
     string objectiveDistance = "";
     int goalMeters = -1;
 
+    // The one-time "you can speak" line: when it should appear and when it is gone.
+    bool voiceHintChecked;
+    float voiceHintStart;
+    float voiceHintUntil;
+
     bool KunaiReady => kunai != null && kunai.ThrowReady;
 
     void Awake()
@@ -150,6 +161,26 @@ public class GameHUD : MonoBehaviour
 
         if (player != null && GameManager.Playing)
             RefreshReadouts();
+
+        UpdateVoiceHint();
+    }
+
+    // The first run says out loud that the abilities take spoken phrases, then never again.
+    // Nothing is promised before the speech engine has answered: Status is still "off" until
+    // the worker thread reports listening or unavailable.
+    void UpdateVoiceHint()
+    {
+        if (voiceHintChecked || !GameManager.Playing) return;
+        if (ShinobiVoice.Status == "off") return;
+
+        voiceHintChecked = true;
+        if (!ShinobiVoice.Supported || !GameOptions.Voice || !GameOptions.Hints) return;
+        if (GameOptions.VoiceHintShown) return;
+        if (string.IsNullOrEmpty(ShinobiVoice.ExamplePhrase)) return;
+
+        GameOptions.VoiceHintShown = true;
+        voiceHintStart = Time.unscaledTime + VoiceHintDelay;
+        voiceHintUntil = voiceHintStart + VoiceHintSeconds;
     }
 
     void Rescan()
@@ -209,8 +240,8 @@ public class GameHUD : MonoBehaviour
         bool inShadow = ShadowUtility.IsInShadow(probe, LightRegistry.All, shadowMask);
 
         stance = inShadow
-            ? new Readout("IN SHADOW", GameUI.Azure)
-            : new Readout("EXPOSED", GameUI.Gold);
+            ? new Readout(ShinobiText.T(ShinobiText.K.InShadow), GameUI.Azure)
+            : new Readout(ShinobiText.T(ShinobiText.K.Exposed), GameUI.Gold);
     }
 
     // The objective is authored on the goal itself, so a new stage only needs a
@@ -225,30 +256,30 @@ public class GameHUD : MonoBehaviour
             return;
         }
 
-        objectiveTitle = goal.Objective;
+        objectiveTitle = ShinobiText.Objective(goal.Objective);
 
         // Rebuild the label only when the whole metre changes, not every frame.
         int meters = Mathf.RoundToInt(Vector3.Distance(player.transform.position, goal.transform.position));
         if (meters == goalMeters) return;
 
         goalMeters = meters;
-        objectiveDistance = $"{meters} m to the goal";
+        objectiveDistance = ShinobiText.T(ShinobiText.K.MetresToGoal, meters);
     }
 
     void RefreshAbilities()
     {
         if (kunai == null) kunaiState = NoAbility;
-        else if (kunai.ThrowReady) kunaiState = new Readout("READY", GameUI.Jade);
+        else if (kunai.ThrowReady) kunaiState = new Readout(ShinobiText.T(ShinobiText.K.Ready), GameUI.Jade);
         else kunaiState = new Readout($"{kunai.ThrowCooldown:0.0}s", GameUI.Muted);
 
         if (shadowStep == null) stepState = NoAbility;
-        else if (shadowStep.StepReady) stepState = new Readout("READY", GameUI.Azure);
-        else stepState = new Readout("NO TARGET", GameUI.Muted);
+        else if (shadowStep.StepReady) stepState = new Readout(ShinobiText.T(ShinobiText.K.Ready), GameUI.Azure);
+        else stepState = new Readout(ShinobiText.T(ShinobiText.K.NoTarget), GameUI.Muted);
 
         // The dash needs a locked-on enemy.
         dashState = player.HasLockOnTarget
-            ? new Readout("READY", GameUI.Jade)
-            : new Readout("LOCK ON", GameUI.Muted);
+            ? new Readout(ShinobiText.T(ShinobiText.K.Ready), GameUI.Jade)
+            : new Readout(ShinobiText.T(ShinobiText.K.NeedLockOn), GameUI.Muted);
     }
 
     // ------------------------------ drawing ------------------------------
@@ -266,6 +297,8 @@ public class GameHUD : MonoBehaviour
         DrawDetection(width - Margin * k, Margin * k, k);
         DrawBanner(width, k);
         DrawStance(width, height, k);
+        DrawVoice(width, height, k);
+        DrawVoiceHint(width, height, k);
         DrawAbilities(Margin * k, height - Margin * k, k);
     }
 
@@ -299,7 +332,7 @@ public class GameHUD : MonoBehaviour
 
         float pad = 16f * k;
         GameUI.SectionLabel(new Rect(card.x + pad, card.y + 11f * k, card.width - pad * 2f, 16f * k),
-                            "OBJECTIVE", GameUI.Vermilion,
+                            ShinobiText.T(ShinobiText.K.Objective), GameUI.Vermilion,
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), k);
 
         GameUI.Label(new Rect(card.x + pad, card.y + 30f * k, card.width - pad * 2f, 24f * k),
@@ -321,7 +354,7 @@ public class GameHUD : MonoBehaviour
         float innerWidth = card.width - pad * 2f;
 
         GameUI.SectionLabel(new Rect(card.x + pad, card.y + 11f * k, innerWidth, 16f * k),
-                            "DETECTION", GameUI.Muted,
+                            ShinobiText.T(ShinobiText.K.Detection), GameUI.Muted,
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleRight), k);
 
         GameUI.Label(new Rect(card.x + pad, card.y + 28f * k, innerWidth, 26f * k),
@@ -347,8 +380,8 @@ public class GameHUD : MonoBehaviour
                 else pipColor = Color.Lerp(GameUI.PipIdle, GameUI.Jade, guard.Awareness);
             }
 
-            // Diamonds: a shuriken drawn this small reads as an X, not a star.
-            GameUI.Diamond(new Vector2(card.xMax - pad - pip - i * (pip + 6f * k), card.y + 84f * k), pip * 0.5f, pipColor);
+            GameUI.Shuriken(new Vector2(card.xMax - pad - pip - i * (pip + 6f * k), card.y + 84f * k),
+                            pip * 0.62f, pipColor, 12f + i * 9f);
         }
     }
 
@@ -377,6 +410,36 @@ public class GameHUD : MonoBehaviour
                      GameUI.Style(11, FontStyle.Bold, TextAnchor.MiddleLeft), stance.Color);
     }
 
+    // A spoken phrase reads back here for a moment, so you can tell "it heard me but there was
+    // no target" from "it did not hear me at all".
+    void DrawVoice(float width, float height, float k)
+    {
+        if (Time.unscaledTime - ShinobiVoice.LastPhraseTime > 1.2f) return;
+        if (string.IsNullOrEmpty(ShinobiVoice.LastPhrase)) return;
+
+        Color color = ShinobiVoice.LastPhraseFired ? GameUI.Azure : GameUI.Muted;
+        Rect rect = new Rect((width - 210f * k) * 0.5f, height - 106f * k, 210f * k, 20f * k);
+        GameUI.Label(rect, ShinobiText.T(ShinobiText.K.VoiceLine, ShinobiVoice.LastPhrase),
+                     GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleCenter), color);
+    }
+
+    // Wider than the phrase echo so the whole sentence fits in both languages.
+    void DrawVoiceHint(float width, float height, float k)
+    {
+        float now = Time.unscaledTime;
+        if (now < voiceHintStart || now > voiceHintUntil) return;
+
+        float fade = Mathf.Clamp01((voiceHintUntil - now) * 2f);
+        Color accent = new Color(GameUI.Vermilion.r, GameUI.Vermilion.g, GameUI.Vermilion.b, fade);
+
+        Rect rect = new Rect((width - 520f * k) * 0.5f, height - 148f * k, 520f * k, 30f * k);
+        GameUI.Fill(rect, new Color(GameUI.Ink.r, GameUI.Ink.g, GameUI.Ink.b, fade * 0.92f));
+        GameUI.Fill(new Rect(rect.x, rect.y, 3f * k, rect.height), accent);
+        GameUI.Label(rect, ShinobiText.T(ShinobiText.K.VoiceHint, ShinobiVoice.ExamplePhrase),
+                     GameUI.Style(11, FontStyle.Bold, TextAnchor.MiddleCenter),
+                     new Color(GameUI.Paper.r, GameUI.Paper.g, GameUI.Paper.b, fade));
+    }
+
     void DrawAbilities(float x, float bottom, float k)
     {
         Rect card = new Rect(x, bottom - AbilityHeight * k, AbilityWidth * k, AbilityHeight * k);
@@ -384,15 +447,18 @@ public class GameHUD : MonoBehaviour
 
         float pad = 16f * k;
         GameUI.SectionLabel(new Rect(card.x + pad, card.y + 11f * k, card.width - pad * 2f, 16f * k),
-                            "ABILITIES", GameUI.Muted,
+                            ShinobiText.T(ShinobiText.K.Abilities), GameUI.Muted,
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), k);
 
         float rowWidth = card.width - pad * 2f;
 
         // The keys come from the live bindings, so a rebind or a gamepad updates the HUD.
-        AbilityRow(card.x + pad, card.y + 38f * k, rowWidth, k, ShinobiBindings.Key("throw"), "KUNAI", kunaiState);
-        AbilityRow(card.x + pad, card.y + 68f * k, rowWidth, k, ShinobiBindings.Key("step"), "SHADOW STEP", stepState);
-        AbilityRow(card.x + pad, card.y + 98f * k, rowWidth, k, ShinobiBindings.Key("dash"), "DASH", dashState);
+        AbilityRow(card.x + pad, card.y + 38f * k, rowWidth, k, ShinobiBindings.Key("throw"),
+                   ShinobiText.T(ShinobiText.K.AbilityKunai), kunaiState);
+        AbilityRow(card.x + pad, card.y + 68f * k, rowWidth, k, ShinobiBindings.Key("step"),
+                   ShinobiText.T(ShinobiText.K.AbilityShadowStep), stepState);
+        AbilityRow(card.x + pad, card.y + 98f * k, rowWidth, k, ShinobiBindings.Key("dash"),
+                   ShinobiText.T(ShinobiText.K.AbilityDash), dashState);
     }
 
     // Names start at a fixed column so the three rows read as a table.

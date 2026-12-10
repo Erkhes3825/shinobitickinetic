@@ -44,6 +44,7 @@ public class GameManager : MonoBehaviour
     static string cachedHint = "";
     static int cachedBindings = -1;
     static bool cachedPad;
+    static GameLanguage cachedLanguage = (GameLanguage)(-1);
 
     public static string ControlsHint
     {
@@ -52,16 +53,23 @@ public class GameManager : MonoBehaviour
             bool pad = ShinobiInputDevice.UsingGamepad;
             int version = ShinobiBindings.Version;
 
-            // Rebuilt only when a key changes or the device in hand does, not every frame.
-            if (!string.IsNullOrEmpty(cachedHint) && cachedPad == pad && cachedBindings == version)
+            GameLanguage language = GameOptions.Language;
+
+            // Rebuilt only when a key, the device in hand or the language changes, not every frame.
+            if (!string.IsNullOrEmpty(cachedHint) && cachedPad == pad && cachedBindings == version
+                && cachedLanguage == language)
                 return cachedHint;
 
             string move = pad ? "L-STICK" : "WASD";
             cachedPad = pad;
             cachedBindings = version;
-            cachedHint = $"{move} Move | {ShinobiBindings.Key("jump")} Jump | {ShinobiBindings.Key("lockon")} Lock-on | "
-                       + $"{ShinobiBindings.Key("dash")} Dash | {ShinobiBindings.Key("substitute")} Substitute | "
-                       + $"{ShinobiBindings.Key("step")} Shadow Step | {ShinobiBindings.Key("throw")} Kunai";
+            cachedLanguage = language;
+            cachedHint = $"{move} {ShinobiText.T(ShinobiText.K.Move)} | {ShinobiBindings.Key("jump")} {ShinobiText.T(ShinobiText.K.Jump)} | "
+                       + $"{ShinobiBindings.Key("lockon")} {ShinobiText.T(ShinobiText.K.LockOn)} | "
+                       + $"{ShinobiBindings.Key("dash")} {ShinobiText.T(ShinobiText.K.Dash)} | "
+                       + $"{ShinobiBindings.Key("substitute")} {ShinobiText.T(ShinobiText.K.Substitute)} | "
+                       + $"{ShinobiBindings.Key("step")} {ShinobiText.T(ShinobiText.K.AbilityShadowStep)} | "
+                       + $"{ShinobiBindings.Key("throw")} {ShinobiText.T(ShinobiText.K.AbilityKunai)}";
 
             return cachedHint;
         }
@@ -126,9 +134,9 @@ public class GameManager : MonoBehaviour
             hasCheckpoint = false;
     }
 
-    public void Win(string msg = "CLEAR!") => End(GameState.Won, msg);
+    public void Win(string msg = null) => End(GameState.Won, msg);
 
-    public void Lose(string msg = "CAUGHT!") => End(GameState.Lost, msg);
+    public void Lose(string msg = null) => End(GameState.Lost, msg);
 
     void End(GameState result, string msg)
     {
@@ -265,23 +273,23 @@ public class GameManager : MonoBehaviour
         float y = panel.y + pad;
 
         GameUI.Label(new Rect(panel.x + pad, y, inner, 18f * k),
-                     won ? "MISSION COMPLETE" : "MISSION FAILED",
+                     ShinobiText.T(won ? ShinobiText.K.MissionComplete : ShinobiText.K.MissionFailed),
                      GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), accent);
 
         GameUI.Label(new Rect(panel.x + pad, y + 24f * k, inner * 0.7f, 62f * k),
-                     message,
+                     string.IsNullOrEmpty(message)
+                         ? ShinobiText.T(won ? ShinobiText.K.Cleared : ShinobiText.K.Caught)
+                         : message,
                      GameUI.Style(40, FontStyle.Bold, TextAnchor.MiddleLeft), accent);
 
         GameUI.Label(new Rect(panel.x + pad, y + 90f * k, inner * 0.7f, 22f * k),
-                     won ? "The shrine gate is behind you."
-                         : "The patrol caught you in the dark.",
+                     ShinobiText.T(won ? ShinobiText.K.ShrineBehind : ShinobiText.K.PatrolCaught),
                      GameUI.Style(13, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Paper);
 
         DrawStats(panel, pad, k, y + 128f * k);
 
         GameUI.Label(new Rect(panel.x + pad, y + 200f * k, inner, 18f * k),
-                     won ? "A quick, unseen run raises the rank."
-                         : "CONTINUE returns you to the last shadow you warped into.",
+                     ShinobiText.T(won ? ShinobiText.K.RankHintWin : ShinobiText.K.RankHintLose),
                      GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Muted);
 
         if (won) DrawRank(panel, pad, k);
@@ -294,13 +302,14 @@ public class GameManager : MonoBehaviour
         float columnWidth = 300f * k;
         float rowHeight = 30f * k;
 
-        StatRow(panel.x + pad, top, columnWidth, k, "TIME", RunStats.Clock);
-        StatRow(panel.x + pad, top + rowHeight, columnWidth, k, "SPOTTED", RunStats.Detections.ToString());
+        StatRow(panel.x + pad, top, columnWidth, k, ShinobiText.T(ShinobiText.K.Time), RunStats.Clock);
+        StatRow(panel.x + pad, top + rowHeight, columnWidth, k, ShinobiText.T(ShinobiText.K.SpottedCount),
+                RunStats.Detections.ToString());
 
         StatRow(panel.x + pad + columnWidth + 24f * k, top, columnWidth, k,
-                "LAMPS OUT", $"{RunStats.LampsBroken} / {RunStats.LampsTotal}");
+                ShinobiText.T(ShinobiText.K.LampsOut), $"{RunStats.LampsBroken} / {RunStats.LampsTotal}");
         StatRow(panel.x + pad + columnWidth + 24f * k, top + rowHeight, columnWidth, k,
-                "GUARDS", RunStats.Guards.ToString());
+                ShinobiText.T(ShinobiText.K.Guards), RunStats.Guards.ToString());
     }
 
     void StatRow(float x, float y, float width, float k, string label, string value)
@@ -310,7 +319,7 @@ public class GameManager : MonoBehaviour
                      GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), GameUI.Muted);
         GameUI.Label(new Rect(x, y, width, height), value,
                      GameUI.Style(13, FontStyle.Bold, TextAnchor.MiddleRight), GameUI.Paper);
-        GameUI.Fill(new Rect(x, y + height + 2f * k, width, 1f * k), GameUI.PanelLine);
+        GameUI.Brush(new Rect(x, y + height + 2f * k, width, 1.5f * k), GameUI.PanelLine, k, 6.3f);
     }
 
     // The rank is the one big flourish on the win screen.
@@ -321,7 +330,7 @@ public class GameManager : MonoBehaviour
         float top = panel.y + pad + 6f * k;
 
         GameUI.SectionLabel(new Rect(right - width, top, width, 16f * k),
-                            "RANK", GameUI.Jade,
+                            ShinobiText.T(ShinobiText.K.Rank), GameUI.Jade,
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleRight), k);
 
         GameUI.Label(new Rect(right - width, top + 18f * k, width, 86f * k),
@@ -329,7 +338,7 @@ public class GameManager : MonoBehaviour
                      GameUI.Style(72, FontStyle.Bold, TextAnchor.MiddleRight), GameUI.Jade);
 
         GameUI.Label(new Rect(right - width, top + 104f * k, width, 18f * k),
-                     RunStats.RankTitle,
+                     ShinobiText.RankTitle(RunStats.Rank),
                      GameUI.Style(11, FontStyle.Bold, TextAnchor.MiddleRight), GameUI.Paper);
     }
 
@@ -346,21 +355,26 @@ public class GameManager : MonoBehaviour
         float x = panel.center.x - total * 0.5f;
 
         GameUI.Label(new Rect(panel.x + pad, buttonY - 24f * k, panel.width - pad * 2f, 16f * k),
-                     canContinue ? "R  RETRY FROM START      C  CONTINUE FROM COVER" : "R  RETRY",
+                     ShinobiText.T(canContinue ? ShinobiText.K.KeyRetryContinue : ShinobiText.K.KeyRetry),
                      GameUI.Style(10, FontStyle.Normal, TextAnchor.MiddleCenter), GameUI.Muted);
 
         if (canContinue)
         {
-            if (ResultButton(ref x, buttonY, width, buttonHeight, k, "CONTINUE", true)) ContinueFromCover();
-            if (ResultButton(ref x, buttonY, width, buttonHeight, k, "RETRY", false)) Restart();
+            if (ResultButton(ref x, buttonY, width, buttonHeight, k,
+                             ShinobiText.T(ShinobiText.K.Continue), true)) ContinueFromCover();
+            if (ResultButton(ref x, buttonY, width, buttonHeight, k,
+                             ShinobiText.T(ShinobiText.K.Retry), false)) Restart();
         }
-        else if (ResultButton(ref x, buttonY, width, buttonHeight, k, "RETRY", true))
+        else if (ResultButton(ref x, buttonY, width, buttonHeight, k,
+                              ShinobiText.T(ShinobiText.K.Retry), true))
         {
             Restart();
         }
 
-        if (ResultButton(ref x, buttonY, width, buttonHeight, k, "TITLE SCREEN", false)) TitleScreen.ReturnToTitle();
-        if (ResultButton(ref x, buttonY, width, buttonHeight, k, "QUIT", false)) QuitToDesktop();
+        if (ResultButton(ref x, buttonY, width, buttonHeight, k,
+                         ShinobiText.T(ShinobiText.K.TitleScreenButton), false)) TitleScreen.ReturnToTitle();
+        if (ResultButton(ref x, buttonY, width, buttonHeight, k,
+                         ShinobiText.T(ShinobiText.K.Quit), false)) QuitToDesktop();
     }
 
     // Draws one result button and advances to the next slot.

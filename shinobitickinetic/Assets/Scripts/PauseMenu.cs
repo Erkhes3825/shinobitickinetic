@@ -23,6 +23,9 @@ public class PauseMenu : MonoBehaviour
     static PauseMenu instance;
     static Page page = Page.Main;
 
+    // Dimmer than the row label but still readable on the dark panel, where Muted is not.
+    static readonly Color VoiceNote = new Color(GameUI.Paper.r, GameUI.Paper.g, GameUI.Paper.b, 0.8f);
+
     float resumeTimeScale = 1f;
     string stageObjective = "Stage 01";
     string rebindingId = "";
@@ -226,7 +229,8 @@ public class PauseMenu : MonoBehaviour
         GameUI.Scrim(0.74f);
 
         float panelWidth = 780f * k;
-        float panelHeight = 500f * k;
+        // Tall enough for the options page, whose voice row carries a language note.
+        float panelHeight = 520f * k;
         Rect panel = new Rect((width - panelWidth) * 0.5f, (height - panelHeight) * 0.5f, panelWidth, panelHeight);
 
         GameUI.ModalPanel(panel, GameUI.Vermilion, k);
@@ -250,48 +254,50 @@ public class PauseMenu : MonoBehaviour
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), k);
 
         GameUI.Label(new Rect(leftX, panel.y + pad + 22f * k, leftWidth, 48f * k),
-                     "PAUSED",
+                     ShinobiText.T(ShinobiText.K.Paused),
                      GameUI.Style(40, FontStyle.Bold, TextAnchor.MiddleLeft), GameUI.Paper);
 
         GameUI.Label(new Rect(leftX, panel.y + pad + 72f * k, leftWidth, 18f * k),
-                     stageObjective,
+                     ShinobiText.Objective(stageObjective),
                      GameUI.Style(12, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Muted);
 
         float buttonY = panel.y + pad + 104f * k;
         float buttonHeight = 38f * k;
         float gap = 8f * k;
 
-        if (GameUI.Button(new Rect(leftX, buttonY, leftWidth, buttonHeight), "RESUME",
-                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), true, k))
+        GUIStyle buttonStyle = GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter);
+
+        if (GameUI.Button(new Rect(leftX, buttonY, leftWidth, buttonHeight), ShinobiText.T(ShinobiText.K.Resume),
+                          buttonStyle, true, k))
             Resume();
 
         buttonY += buttonHeight + gap;
-        if (GameUI.Button(new Rect(leftX, buttonY, leftWidth, buttonHeight), "OPTIONS",
-                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
+        if (GameUI.Button(new Rect(leftX, buttonY, leftWidth, buttonHeight), ShinobiText.T(ShinobiText.K.Options),
+                          buttonStyle, false, k))
             page = Page.Options;
 
         buttonY += buttonHeight + gap;
-        if (GameUI.Button(new Rect(leftX, buttonY, leftWidth, buttonHeight), "CONTROLS",
-                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
+        if (GameUI.Button(new Rect(leftX, buttonY, leftWidth, buttonHeight), ShinobiText.T(ShinobiText.K.Controls),
+                          buttonStyle, false, k))
             page = Page.Controls;
 
         buttonY += buttonHeight + gap;
-        if (GameUI.Button(new Rect(leftX, buttonY, leftWidth, buttonHeight), "RESTART STAGE",
-                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
+        if (GameUI.Button(new Rect(leftX, buttonY, leftWidth, buttonHeight), ShinobiText.T(ShinobiText.K.RestartStage),
+                          buttonStyle, false, k))
             Restart();
 
         buttonY += buttonHeight + gap;
         float halfWidth = (leftWidth - gap) * 0.5f;
-        if (GameUI.Button(new Rect(leftX, buttonY, halfWidth, buttonHeight), "TITLE",
-                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
+        if (GameUI.Button(new Rect(leftX, buttonY, halfWidth, buttonHeight), ShinobiText.T(ShinobiText.K.TitleButton),
+                          buttonStyle, false, k))
             ToTitle();
 
-        if (GameUI.Button(new Rect(leftX + halfWidth + gap, buttonY, halfWidth, buttonHeight), "QUIT",
-                          GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
+        if (GameUI.Button(new Rect(leftX + halfWidth + gap, buttonY, halfWidth, buttonHeight), ShinobiText.T(ShinobiText.K.Quit),
+                          buttonStyle, false, k))
             Quit();
 
         GameUI.Label(new Rect(leftX, panel.yMax - pad - 14f * k, leftWidth, 16f * k),
-                     "ESC  RESUME",
+                     "ESC  " + ShinobiText.T(ShinobiText.K.Resume),
                      GameUI.Style(10, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Muted);
 
         DrawControls(panel, pad, leftWidth, k);
@@ -305,25 +311,29 @@ public class PauseMenu : MonoBehaviour
         GameUI.Fill(new Rect(x - 20f * k, panel.y + pad, 1f * k, panel.height - pad * 2f), GameUI.PanelLine);
 
         GameUI.SectionLabel(new Rect(x, panel.y + pad, width, 16f * k),
-                            "CONTROLS", GameUI.Muted,
+                            ShinobiText.T(ShinobiText.K.Controls), GameUI.Muted,
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), k);
 
         float rowHeight = 26f * k;
         float rowY = panel.y + pad + 26f * k;
 
         ControlRow(x, ref rowY, rowHeight, width, k,
-                   ShinobiInputDevice.UsingGamepad ? "L-STICK" : "WASD", "Move");
+                   ShinobiInputDevice.UsingGamepad ? "L-STICK" : "WASD", ShinobiText.T(ShinobiText.K.Move));
 
         IReadOnlyList<ShinobiBindings.Entry> entries = ShinobiBindings.All;
         for (int i = 0; i < entries.Count; i++)
-            ControlRow(x, ref rowY, rowHeight, width, k, ShinobiBindings.Key(entries[i]), entries[i].Label);
+            ControlRow(x, ref rowY, rowHeight, width, k, ShinobiBindings.Key(entries[i]),
+                       ShinobiText.Binding(entries[i].Id, entries[i].Label));
 
         float noteY = rowY + 12f * k;
         GameUI.Label(new Rect(x, noteY, width, 16f * k),
-                     "Guards cannot see you in shadow.",
+                     ShinobiText.T(ShinobiText.K.NoteShadows),
                      GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Muted);
         GameUI.Label(new Rect(x, noteY + 18f * k, width, 16f * k),
-                     "Shadow Step needs a shadowed landing spot.",
+                     ShinobiText.T(ShinobiText.K.NoteStepNeedsShadow),
+                     GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Muted);
+        GameUI.Label(new Rect(x, noteY + 36f * k, width, 16f * k),
+                     ShinobiText.T(ShinobiText.K.NoteVoice, ShinobiVoice.ExamplePhrases),
                      GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Muted);
     }
 
@@ -345,40 +355,68 @@ public class PauseMenu : MonoBehaviour
         float inner = panel.width - pad * 2f;
 
         GameUI.SectionLabel(new Rect(panel.x + pad, panel.y + pad, inner, 16f * k),
-                            "OPTIONS", GameUI.Vermilion,
+                            ShinobiText.T(ShinobiText.K.Options), GameUI.Vermilion,
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), k);
 
         GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 20f * k, inner, 40f * k),
-                     "SETTINGS",
+                     ShinobiText.T(ShinobiText.K.Settings),
                      GameUI.Style(30, FontStyle.Bold, TextAnchor.MiddleLeft), GameUI.Paper);
 
         float rowX = panel.x + pad;
         float rowWidth = inner;
         float rowY = panel.y + pad + 74f * k;
-        float rowStep = 52f * k;
+        float rowStep = 42f * k;
 
-        Stepper(rowX, rowY, rowWidth, k, "LOOK SENSITIVITY",
+        Stepper(rowX, rowY, rowWidth, k, ShinobiText.T(ShinobiText.K.LookSensitivity),
                 $"{GameOptions.Sensitivity:0.00}x",
                 () => GameOptions.Sensitivity -= GameOptions.SensitivityStep,
                 () => GameOptions.Sensitivity += GameOptions.SensitivityStep);
         rowY += rowStep;
 
-        Toggle(rowX, rowY, rowWidth, k, "INVERT LOOK VERTICAL", GameOptions.InvertY,
+        Toggle(rowX, rowY, rowWidth, k, ShinobiText.T(ShinobiText.K.InvertVertical), GameOptions.InvertY,
                () => GameOptions.InvertY = !GameOptions.InvertY);
         rowY += rowStep;
 
-        Stepper(rowX, rowY, rowWidth, k, "VOLUME",
+        Stepper(rowX, rowY, rowWidth, k, ShinobiText.T(ShinobiText.K.Volume),
                 $"{Mathf.RoundToInt(GameOptions.Volume * 100f)}%",
                 () => GameOptions.Volume -= GameOptions.VolumeStep,
                 () => GameOptions.Volume += GameOptions.VolumeStep);
         rowY += rowStep;
 
-        Toggle(rowX, rowY, rowWidth, k, "SHADOW STEP AIM ASSIST", GameOptions.AimAssist,
+        Toggle(rowX, rowY, rowWidth, k, ShinobiText.T(ShinobiText.K.AimAssist), GameOptions.AimAssist,
                () => GameOptions.AimAssist = !GameOptions.AimAssist);
         rowY += rowStep;
 
-        Toggle(rowX, rowY, rowWidth, k, "FIRST-RUN HINTS", GameOptions.Hints,
+        // Voice needs the Windows speech engine; when this PC has none the row says so
+        // instead of pretending the toggle does something.
+        string voiceLabel = ShinobiText.T(ShinobiVoice.Supported
+            ? ShinobiText.K.VoiceCommands
+            : ShinobiText.K.VoiceUnavailable);
+
+        float voiceRowY = rowY;
+        Toggle(rowX, rowY, rowWidth, k, voiceLabel, GameOptions.Voice,
+               () => { GameOptions.Voice = !GameOptions.Voice; ShinobiVoice.Refresh(); });
+        rowY += rowStep;
+
+        // Which language the recogniser actually listens for. A PC that only has a Japanese
+        // recogniser refuses English phrases, so saying so beats leaving the player talking
+        // to an engine that cannot understand them (see ShinobiVoice).
+        if (ShinobiVoice.Supported)
+        {
+            GameUI.Label(new Rect(rowX, voiceRowY + 44f * k, rowWidth, 16f * k),
+                         ShinobiText.T(ShinobiText.K.VoiceListening,
+                                       ShinobiText.LanguageName(ShinobiVoice.Language),
+                                       ShinobiVoice.RecognizerCultureName),
+                         GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleLeft), VoiceNote);
+            rowY += 22f * k;
+        }
+
+        Toggle(rowX, rowY, rowWidth, k, ShinobiText.T(ShinobiText.K.Hints), GameOptions.Hints,
                () => GameOptions.Hints = !GameOptions.Hints);
+        rowY += rowStep;
+
+        Picker(rowX, rowY, rowWidth, k, ShinobiText.T(ShinobiText.K.Language),
+               ShinobiText.LanguageName(GameOptions.Language), ShinobiText.CycleLanguage);
 
         float buttonY = panel.yMax - pad - 46f * k;
         float buttonWidth = 170f * k;
@@ -386,17 +424,22 @@ public class PauseMenu : MonoBehaviour
         float total = buttonWidth * 3f + gap * 2f;
         float x = panel.center.x - total * 0.5f;
 
-        if (GameUI.Button(new Rect(x, buttonY, buttonWidth, 46f * k), "BACK",
+        if (GameUI.Button(new Rect(x, buttonY, buttonWidth, 46f * k), ShinobiText.T(ShinobiText.K.Back),
                           GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), true, k))
             page = Page.Main;
 
-        if (GameUI.Button(new Rect(x + buttonWidth + gap, buttonY, buttonWidth, 46f * k), "CONTROLS",
+        if (GameUI.Button(new Rect(x + buttonWidth + gap, buttonY, buttonWidth, 46f * k),
+                          ShinobiText.T(ShinobiText.K.Controls),
                           GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
             page = Page.Controls;
 
-        if (GameUI.Button(new Rect(x + (buttonWidth + gap) * 2f, buttonY, buttonWidth, 46f * k), "RESET",
+        if (GameUI.Button(new Rect(x + (buttonWidth + gap) * 2f, buttonY, buttonWidth, 46f * k),
+                          ShinobiText.T(ShinobiText.K.Reset),
                           GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
+        {
             GameOptions.ResetToDefaults();
+            ShinobiVoice.Refresh();
+        }
     }
 
     void DrawBindings(Rect panel, float k)
@@ -405,11 +448,11 @@ public class PauseMenu : MonoBehaviour
         float inner = panel.width - pad * 2f;
 
         GameUI.SectionLabel(new Rect(panel.x + pad, panel.y + pad, inner, 16f * k),
-                            "CONTROLS", GameUI.Vermilion,
+                            ShinobiText.T(ShinobiText.K.Controls), GameUI.Vermilion,
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), k);
 
         GameUI.Label(new Rect(panel.x + pad, panel.y + pad + 20f * k, inner, 40f * k),
-                     "BINDINGS",
+                     ShinobiText.T(ShinobiText.K.Bindings),
                      GameUI.Style(30, FontStyle.Bold, TextAnchor.MiddleLeft), GameUI.Paper);
 
         IReadOnlyList<ShinobiBindings.Entry> entries = ShinobiBindings.All;
@@ -424,7 +467,7 @@ public class PauseMenu : MonoBehaviour
         }
 
         GameUI.Label(new Rect(panel.x + pad, rowY + 4f * k, inner, 16f * k),
-                     "Pick a row, then press the key or button you want. ESC cancels.",
+                     ShinobiText.T(ShinobiText.K.BindingHelp),
                      GameUI.Style(10, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Muted);
 
         float buttonY = panel.yMax - pad - 46f * k;
@@ -433,11 +476,12 @@ public class PauseMenu : MonoBehaviour
         float total = buttonWidth * 2f + gap;
         float x = panel.center.x - total * 0.5f;
 
-        if (GameUI.Button(new Rect(x, buttonY, buttonWidth, 46f * k), "BACK",
+        if (GameUI.Button(new Rect(x, buttonY, buttonWidth, 46f * k), ShinobiText.T(ShinobiText.K.Back),
                           GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), true, k))
             page = Page.Options;
 
-        if (GameUI.Button(new Rect(x + buttonWidth + gap, buttonY, buttonWidth, 46f * k), "RESET BINDINGS",
+        if (GameUI.Button(new Rect(x + buttonWidth + gap, buttonY, buttonWidth, 46f * k),
+                          ShinobiText.T(ShinobiText.K.ResetBindings),
                           GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), false, k))
         {
             ShinobiBindings.ResetAll();
@@ -450,10 +494,10 @@ public class PauseMenu : MonoBehaviour
         bool listening = ShinobiBindings.IsRebinding && rebindingId == entry.Id;
 
         GameUI.Label(new Rect(x, y, width - 180f * k, height),
-                     entry.Label,
+                     ShinobiText.Binding(entry.Id, entry.Label),
                      GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleLeft), GameUI.Paper);
 
-        string key = listening ? "PRESS A KEY" : ShinobiBindings.Key(entry);
+        string key = listening ? ShinobiText.T(ShinobiText.K.PressAKey) : ShinobiBindings.Key(entry);
 
         if (GameUI.Button(new Rect(x + width - 176f * k, y + 2f * k, 176f * k, height - 4f * k), key,
                           GameUI.Style(11, FontStyle.Bold, TextAnchor.MiddleCenter), listening, k))
@@ -492,6 +536,21 @@ public class PauseMenu : MonoBehaviour
         GameUI.Fill(new Rect(x, y + height + 4f * k, width, 1f * k), GameUI.PanelLine);
     }
 
+    // A label with the current value on the right; clicking it moves to the next value.
+    void Picker(float x, float y, float width, float k, string label, string value, System.Action next)
+    {
+        float height = 38f * k;
+
+        GameUI.Label(new Rect(x, y, width * 0.55f, height), label,
+                     GameUI.Style(11, FontStyle.Bold, TextAnchor.MiddleLeft), GameUI.Paper);
+
+        if (GameUI.Button(new Rect(x + width - 148f * k, y + 4f * k, 148f * k, height - 8f * k), value,
+                          GameUI.Style(11, FontStyle.Bold, TextAnchor.MiddleCenter), true, k))
+            next();
+
+        GameUI.Fill(new Rect(x, y + height + 4f * k, width, 1f * k), GameUI.PanelLine);
+    }
+
     // A label with an ON/OFF button on the right.
     void Toggle(float x, float y, float width, float k, string label, bool value, System.Action toggle)
     {
@@ -501,7 +560,7 @@ public class PauseMenu : MonoBehaviour
                      GameUI.Style(11, FontStyle.Bold, TextAnchor.MiddleLeft), GameUI.Paper);
 
         if (GameUI.Button(new Rect(x + width - 96f * k, y + 4f * k, 96f * k, height - 8f * k),
-                          value ? "ON" : "OFF",
+                          ShinobiText.T(value ? ShinobiText.K.On : ShinobiText.K.Off),
                           GameUI.Style(12, FontStyle.Bold, TextAnchor.MiddleCenter), value, k))
             toggle();
 

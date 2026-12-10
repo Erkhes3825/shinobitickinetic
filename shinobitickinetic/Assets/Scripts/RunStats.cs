@@ -73,20 +73,6 @@ public static class RunStats
         }
     }
 
-    public static string RankTitle
-    {
-        get
-        {
-            switch (Rank)
-            {
-                case "S": return "UNSEEN";
-                case "A": return "QUIET";
-                case "B": return "LOUD";
-                default: return "RECKLESS";
-            }
-        }
-    }
-
     public static string Clock
     {
         get

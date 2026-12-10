@@ -287,12 +287,18 @@ public class ShadowStepAbility : MonoBehaviour
         return marker != null && (t == marker || t.IsChildOf(marker));
     }
 
-    void OnStep(InputAction.CallbackContext _)
+    void OnStep(InputAction.CallbackContext _) => TryStep();
+
+    /// <summary>Warp to the reticle when it has a shadowed landing spot. Used by the key and
+    /// by voice control (ShinobiVoice).</summary>
+    public bool TryStep()
     {
-        if (PauseMenu.IsOpen || TitleScreen.IsOpen) return;
-        if (!targetValid || Time.time < nextStepTime) return;
+        if (PauseMenu.IsOpen || TitleScreen.IsOpen) return false;
+        if (!targetValid || Time.time < nextStepTime) return false;
+
         nextStepTime = Time.time + cooldown;
         Teleport(targetPoint);
+        return true;
     }
 
     void Teleport(Vector3 feetPosition)

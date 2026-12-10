@@ -43,6 +43,7 @@ public class ShinobiTutorial : MonoBehaviour
     string body = "";
     GUIStyle bodyStyle;
     float bodyStyleScale = -1f;
+    GameLanguage bodyStyleLanguage = (GameLanguage)(-1);
 
     /// <summary>Title of the hint on screen right now, for tests and screenshots.</summary>
     public static string HintTitle
@@ -183,35 +184,29 @@ public class ShinobiTutorial : MonoBehaviour
         switch (step)
         {
             case Step.Move:
-                title = "MOVE";
-                body = pad
-                    ? "Left stick walks. Stay out of the lamplight: guards only see what is lit."
-                    : "WASD walks. Stay out of the lamplight: guards only see what is lit.";
+                title = ShinobiText.T(ShinobiText.K.HintMoveTitle);
+                body = ShinobiText.T(pad ? ShinobiText.K.HintMovePad : ShinobiText.K.HintMoveKeys);
                 break;
 
             case Step.Look:
-                title = "LOOK";
-                body = pad
-                    ? "Right stick looks around. The reticle is what you aim with."
-                    : "Move the mouse to look around. The reticle is what you aim with.";
+                title = ShinobiText.T(ShinobiText.K.HintLookTitle);
+                body = ShinobiText.T(pad ? ShinobiText.K.HintLookPad : ShinobiText.K.HintLookMouse);
                 break;
 
             case Step.Light:
-                title = "MAKE SHADOW";
-                body = $"Press {ShinobiBindings.Key("throw")} at a lamp to throw a kunai into it. "
-                     + "A broken lamp leaves dark ground to hide in.";
+                title = ShinobiText.T(ShinobiText.K.HintLightTitle);
+                body = ShinobiText.T(ShinobiText.K.HintLightBody, ShinobiBindings.Key("throw"));
                 break;
 
             case Step.Warp:
-                title = "SHADOW STEP";
-                body = $"Aim at that dark ground and press {ShinobiBindings.Key("step")}. "
-                     + "You can only warp where it is shadowed.";
+                title = ShinobiText.T(ShinobiText.K.HintWarpTitle);
+                body = ShinobiText.T(ShinobiText.K.HintWarpBody, ShinobiBindings.Key("step"));
                 break;
 
             case Step.Dash:
-                title = "LOCK ON AND DASH";
-                body = $"Press {ShinobiBindings.Key("lockon")} to lock on to a guard, "
-                     + $"then {ShinobiBindings.Key("dash")} to dash at him.";
+                title = ShinobiText.T(ShinobiText.K.HintDashTitle);
+                body = ShinobiText.T(ShinobiText.K.HintDashBody,
+                                     ShinobiBindings.Key("lockon"), ShinobiBindings.Key("dash"));
                 break;
         }
     }
@@ -237,7 +232,7 @@ public class ShinobiTutorial : MonoBehaviour
         float inner = card.width - pad * 2f;
 
         GameUI.SectionLabel(new Rect(card.x + pad, card.y + 10f * k, inner, 16f * k),
-                            "HINT", GameUI.Azure,
+                            ShinobiText.T(ShinobiText.K.Hint), GameUI.Azure,
                             GameUI.Style(10, FontStyle.Bold, TextAnchor.MiddleLeft), k);
 
         GameUI.Label(new Rect(card.x + pad, card.y + 28f * k, inner, 20f * k),
@@ -251,13 +246,15 @@ public class ShinobiTutorial : MonoBehaviour
     // Word-wrapped body copy, rebuilt when the resolution scale changes.
     GUIStyle BodyStyle()
     {
-        if (bodyStyle == null || !Mathf.Approximately(bodyStyleScale, GameUI.Scale))
+        if (bodyStyle == null || !Mathf.Approximately(bodyStyleScale, GameUI.Scale)
+            || bodyStyleLanguage != GameOptions.Language)
         {
             bodyStyle = new GUIStyle(GameUI.Style(12, FontStyle.Normal, TextAnchor.UpperLeft))
             {
                 wordWrap = true
             };
             bodyStyleScale = GameUI.Scale;
+            bodyStyleLanguage = GameOptions.Language;
         }
 
         return bodyStyle;

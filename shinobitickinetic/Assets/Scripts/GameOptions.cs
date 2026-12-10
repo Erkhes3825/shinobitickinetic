@@ -19,6 +19,7 @@ public static class GameOptions
 
     const float DefaultSensitivity = 1f;
     const float DefaultVolume = 0.8f;
+    const bool DefaultVoice = true;
 
     static bool loaded;
 
@@ -64,11 +65,48 @@ public static class GameOptions
         set { EnsureLoaded(); aimAssist = value; PlayerPrefs.SetInt(Prefix + "aimAssist", value ? 1 : 0); PlayerPrefs.Save(); }
     }
 
+    /// <summary>The interface language (see ShinobiText).</summary>
+    public static GameLanguage Language
+    {
+        get { EnsureLoaded(); return language; }
+        set
+        {
+            EnsureLoaded();
+            if (language == value) return;
+
+            language = value;
+            PlayerPrefs.SetInt(Prefix + "language", (int)language);
+            PlayerPrefs.Save();
+        }
+    }
+
+    /// <summary>Whether spoken phrases fire abilities (see ShinobiVoice).</summary>
+    public static bool Voice
+    {
+        get { EnsureLoaded(); return voice; }
+        set { EnsureLoaded(); voice = value; PlayerPrefs.SetInt(Prefix + "voice", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
     /// <summary>Whether the first-run hints are shown at all.</summary>
     public static bool Hints
     {
         get { EnsureLoaded(); return hints; }
         set { EnsureLoaded(); hints = value; PlayerPrefs.SetInt(Prefix + "hints", value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
+    /// <summary>Whether the one-time voice hint has already been shown on the HUD.</summary>
+    public static bool VoiceHintShown
+    {
+        get { EnsureLoaded(); return voiceHintShown; }
+        set
+        {
+            EnsureLoaded();
+            if (voiceHintShown == value) return;
+
+            voiceHintShown = value;
+            PlayerPrefs.SetInt(Prefix + "voiceHint", value ? 1 : 0);
+            PlayerPrefs.Save();
+        }
     }
 
     // ---- storage ----
@@ -77,7 +115,10 @@ public static class GameOptions
     static float volume = DefaultVolume;
     static bool invertY;
     static bool aimAssist = true;
+    static bool voice = DefaultVoice;
+    static GameLanguage language = GameLanguage.English;
     static bool hints = true;
+    static bool voiceHintShown;
 
     static void EnsureLoaded()
     {
@@ -89,7 +130,10 @@ public static class GameOptions
         volume = Mathf.Clamp01(PlayerPrefs.GetFloat(Prefix + "volume", DefaultVolume));
         invertY = PlayerPrefs.GetInt(Prefix + "invertY", 0) != 0;
         aimAssist = PlayerPrefs.GetInt(Prefix + "aimAssist", 1) != 0;
+        voice = PlayerPrefs.GetInt(Prefix + "voice", DefaultVoice ? 1 : 0) != 0;
+        language = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(Prefix + "language", 0), 0, 1);
         hints = PlayerPrefs.GetInt(Prefix + "hints", 1) != 0;
+        voiceHintShown = PlayerPrefs.GetInt(Prefix + "voiceHint", 0) != 0;
 
         Apply();
     }
@@ -109,13 +153,19 @@ public static class GameOptions
         volume = DefaultVolume;
         invertY = false;
         aimAssist = true;
+        voice = DefaultVoice;
+        language = GameLanguage.English;
         hints = true;
+        voiceHintShown = false;
 
         PlayerPrefs.SetFloat(Prefix + "sensitivity", sensitivity);
         PlayerPrefs.SetFloat(Prefix + "volume", volume);
         PlayerPrefs.SetInt(Prefix + "invertY", 0);
         PlayerPrefs.SetInt(Prefix + "aimAssist", 1);
+        PlayerPrefs.SetInt(Prefix + "voice", DefaultVoice ? 1 : 0);
+        PlayerPrefs.SetInt(Prefix + "language", 0);
         PlayerPrefs.SetInt(Prefix + "hints", 1);
+        PlayerPrefs.SetInt(Prefix + "voiceHint", 0);
 
         Apply();
         PlayerPrefs.Save();

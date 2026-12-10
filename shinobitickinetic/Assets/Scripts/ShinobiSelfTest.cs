@@ -33,8 +33,13 @@ public class ShinobiSelfTest : MonoBehaviour
         string[] args = System.Environment.GetCommandLineArgs();
         string report = Argument(args, "-shinobi-selftest");
         string capture = Argument(args, "-shinobicapture");
+        string language = Argument(args, "-shinobi-language");
 
         if (string.IsNullOrEmpty(report) && string.IsNullOrEmpty(capture)) return;
+
+        // Lets the captures show the other interface language without touching the settings.
+        if (language != null)
+            GameOptions.Language = language.StartsWith("j") ? GameLanguage.Japanese : GameLanguage.English;
 
         var go = new GameObject("Self Test");
         DontDestroyOnLoad(go);
@@ -100,7 +105,7 @@ public class ShinobiSelfTest : MonoBehaviour
             PauseMenu.Close();
             yield return new WaitForSecondsRealtime(0.3f);
 
-            GameManager.Instance.Win("CLEAR!");
+            GameManager.Instance.Win();
             yield return Shot("07_won");
 
             GameManager.Instance.Restart();
@@ -108,7 +113,7 @@ public class ShinobiSelfTest : MonoBehaviour
             TitleScreen.Begin();
             yield return new WaitForSecondsRealtime(0.4f);
 
-            GameManager.Instance.Lose("CAUGHT!");
+            GameManager.Instance.Lose();
             yield return Shot("08_lost");
         }
 
@@ -150,6 +155,10 @@ public class ShinobiSelfTest : MonoBehaviour
         Check("manager", GameManager.Instance != null, "game manager alive");
         Check("stats", RunStats.LampsTotal > 0 && RunStats.Guards > 0,
               $"{RunStats.LampsBroken}/{RunStats.LampsTotal} lamps, {RunStats.Guards} guards");
+
+        // Not a pass/fail check: whether speech recognition can start depends on the PC's
+        // Windows speech packs and microphone, not on the game.
+        Note("voice", ShinobiVoice.Status + (ShinobiVoice.Supported ? "" : " (optional)"));
     }
 
     static bool BindingsOk()
@@ -297,6 +306,14 @@ public class ShinobiSelfTest : MonoBehaviour
         if (!ok) failures++;
 
         string line = $"{(ok ? "PASS" : "FAIL")}  {name}{(string.IsNullOrEmpty(detail) ? "" : "  -  " + detail)}";
+        lines.Add(line);
+        Debug.Log("[SelfTest] " + line);
+    }
+
+    // Reported but never counted as a failure: machine-dependent information.
+    void Note(string name, string detail)
+    {
+        string line = $"INFO  {name}{(string.IsNullOrEmpty(detail) ? "" : "  -  " + detail)}";
         lines.Add(line);
         Debug.Log("[SelfTest] " + line);
     }

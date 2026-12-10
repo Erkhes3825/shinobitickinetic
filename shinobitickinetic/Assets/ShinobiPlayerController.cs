@@ -203,10 +203,17 @@ public class ShinobiPlayerController : MonoBehaviour
     // --- 2. Teleport dash ---
     private void HandleDashInput()
     {
-        if (dashAction.WasPressedThisFrame() && currentTarget != null && !isDashing)
-        {
-            StartCoroutine(PerformInstantDash());
-        }
+        if (dashAction.WasPressedThisFrame()) TryDash();
+    }
+
+    /// <summary>Dashes at the locked-on enemy. Used by the dash key and by voice control
+    /// (ShinobiVoice); needs a lock-on target.</summary>
+    public bool TryDash()
+    {
+        if (currentTarget == null || isDashing) return false;
+
+        StartCoroutine(PerformInstantDash());
+        return true;
     }
 
     private IEnumerator PerformInstantDash()
@@ -242,10 +249,17 @@ public class ShinobiPlayerController : MonoBehaviour
     // --- 3. Substitution jutsu ---
     private void HandleSubstitutionInput()
     {
-        if (substituteAction.WasPressedThisFrame())
-        {
-            PerformSubstitution();
-        }
+        if (substituteAction.WasPressedThisFrame()) TrySubstitute();
+    }
+
+    /// <summary>Swaps places with a log. Used by the substitute key and by voice control
+    /// (ShinobiVoice).</summary>
+    public bool TrySubstitute()
+    {
+        if (PauseMenu.IsOpen || TitleScreen.IsOpen) return false;
+
+        PerformSubstitution();
+        return true;
     }
 
     private void PerformSubstitution()

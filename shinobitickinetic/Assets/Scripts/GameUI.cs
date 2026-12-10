@@ -2,14 +2,15 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// The visual language of the game's interface: ink-black panels, paper text and a
-/// vermilion accent. HUD, pause menu and result screen all draw through here so a
-/// single palette and set of rules keeps every screen looking like the same game.
+/// The visual language of the game's interface: ink-black panels, paper text, a vermilion
+/// accent, and the marks of a ninja scroll - washi grain, dry brush strokes, an ensō ring
+/// and shuriken. HUD, pause menu, title and result screens all draw through here so a single
+/// palette and set of marks keeps every screen looking like the same game.
 ///
-/// Everything is drawn with IMGUI and untextured rectangles, so the project stays
-/// free of imported fonts, sprites and Canvas setup (the same rule the HUD already
-/// followed). Every size passed in is a design pixel for a 1080p screen; Scale
-/// converts it for the current resolution.
+/// Everything is drawn with IMGUI, untextured rectangles and a grain texture generated in
+/// code at first use, so the project stays free of imported fonts, sprites and Canvas setup.
+/// Every size passed in is a design pixel for a 1080p screen; Scale converts it for the
+/// current resolution.
 /// </summary>
 public static class GameUI
 {
@@ -34,12 +35,37 @@ public static class GameUI
 
     static readonly Dictionary<int, GUIStyle> Styles = new Dictionary<int, GUIStyle>();
 
+    static Texture2D grain;
+    static Font baseFont;
+    static bool baseFontCaptured;
+    static int appliedLanguage = -1;
+
     /// <summary>Design-to-screen factor for a 1080p layout.</summary>
     public static float Scale => Mathf.Clamp(Screen.height / 1080f, 0.6f, 2.2f);
+
+    /// <summary>The built-in interface font has no kana or kanji, so Japanese swaps the skin
+    /// font for one taken from the OS. The cached styles hold the old font, so they are dropped.</summary>
+    static void SyncFont()
+    {
+        int language = (int)GameOptions.Language;
+        if (language == appliedLanguage && Styles.Count > 0) return;
+
+        if (!baseFontCaptured)
+        {
+            baseFont = GUI.skin.font;
+            baseFontCaptured = true;
+        }
+
+        appliedLanguage = language;
+        GUI.skin.font = language == (int)GameLanguage.Japanese ? ShinobiText.JapaneseFont : baseFont;
+        Styles.Clear();
+    }
 
     /// <summary>A label style, cached per pixel size, weight and alignment.</summary>
     public static GUIStyle Style(int designSize, FontStyle weight, TextAnchor anchor)
     {
+        SyncFont();
+
         int pixel = Mathf.Max(8, Mathf.RoundToInt(designSize * Scale));
         int key = pixel * 100 + (int)weight * 10 + (int)anchor;
 
@@ -79,23 +105,210 @@ public static class GameUI
         Fill(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
     }
 
-    /// <summary>An ink panel with a thin top rule and a blade of the state colour down its
-    /// edge. The blade fades towards the bottom, like a brush stroke running dry.</summary>
+    // ------------------------------ ink and paper ------------------------------
+
+    /// <summary>A stable pseudo-random value in 0..1, so a stroke keeps the same ragged edge
+    /// every frame instead of crawling.</summary>
+    static float Hash(int index, float seed)
+    {
+        float value = Mathf.Sin((index + 1) * 12.9898f + seed * 78.233f) * 43758.5453f;
+        return value - Mathf.Floor(value);
+    }
+
+    /// <summary>A brush stroke: bands of slightly different length and strength, so the ends
+    /// are ragged and the ink runs dry towards the far end. Works as a rule, an underline or
+    /// a panel edge; a tall, narrow rect draws a vertical stroke.</summary>
+    public static void Brush(Rect rect, Color color, float k, float seed = 0f)
+    {
+        bool vertical = rect.height > rect.width * 2f;
+        int bands = Mathf.Clamp(Mathf.RoundToInt((vertical ? rect.width : rect.height) / Mathf.Max(1f, 1.3f * k)), 4, 9);
+        float bandSize = (vertical ? rect.width : rect.height) / bands;
+
+        for (int i = 0; i < bands; i++)
+        {
+            float t = (i + 0.5f) / bands;
+            float wobble = Hash(i, seed) - 0.5f;
+            float inset = Mathf.Abs(wobble) * bandSize * 2.2f;
+            float length = (vertical ? rect.height : rect.width) * (1f - Mathf.Abs(wobble) * 0.22f);
+            float alpha = color.a * Mathf.Lerp(1f, 0.45f, t * t) * (0.72f + 0.28f * Hash(i + 9, seed));
+
+            Color band = new Color(color.r, color.g, color.b, alpha);
+            Rect cell = vertical
+                ? new Rect(rect.x + bandSize * i, rect.y + inset, bandSize + 0.3f, Mathf.Max(1f, length - inset * 2f))
+                : new Rect(rect.x + inset, rect.y + bandSize * i, Mathf.Max(1f, length - inset * 2f), bandSize + 0.3f);
+
+            Fill(cell, band);
+        }
+    }
+
+    /// <summary>Washi fibres: a faint speckle tiled across a panel, so ink never sits flat.</summary>
+    public static void Grain(Rect rect, float k, float strength, float seed = 0f)
+    {
+        Texture2D texture = GrainTexture();
+        float tile = 170f * k;
+
+        Color previous = GUI.color;
+        GUI.color = new Color(Paper.r, Paper.g, Paper.b, strength);
+        GUI.DrawTextureWithTexCoords(rect, texture, new Rect(seed, seed, rect.width / tile, rect.height / tile));
+        GUI.color = previous;
+    }
+
+    static Texture2D GrainTexture()
+    {
+        if (grain != null) return grain;
+
+        const int size = 96;
+        grain = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            wrapMode = TextureWrapMode.Repeat,
+            filterMode = FilterMode.Bilinear,
+            hideFlags = HideFlags.HideAndDontSave,
+            name = "Shinobi Washi Grain"
+        };
+
+        var random = new System.Random(11);
+        var pixels = new Color32[size * size];
+
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            // Mostly transparent: only a few fibres catch the light.
+            byte alpha = random.Next(0, 100) < 9 ? (byte)random.Next(14, 44) : (byte)0;
+            byte value = (byte)random.Next(140, 255);
+            pixels[i] = new Color32(value, value, value, alpha);
+        }
+
+        grain.SetPixels32(pixels);
+        grain.Apply();
+        return grain;
+    }
+
+    /// <summary>An ensō: one brush circle, thick where the stroke starts and running dry
+    /// towards an open gap. Drawn from a bristled texture made once, so the edge feathers
+    /// like ink on paper instead of stepping like a ring of quads.</summary>
+    public static void Enso(Vector2 center, float radius, Color color)
+    {
+        float size = radius / EnsoRingRadius;
+        Rect rect = new Rect(center.x - size * 0.5f, center.y - size * 0.5f, size, size);
+
+        Color previous = GUI.color;
+        GUI.color = color;
+        GUI.DrawTexture(rect, EnsoTexture(), ScaleMode.StretchToFill, true);
+        GUI.color = previous;
+    }
+
+    // Where the ring sits inside its square texture, as a fraction of the texture size.
+    const float EnsoRingRadius = 0.42f;
+    static Texture2D ensoTexture;
+
+    static Texture2D EnsoTexture()
+    {
+        if (ensoTexture != null) return ensoTexture;
+
+        const int size = 512;
+        const float start = -0.5f * Mathf.PI - 0.35f;
+        const float sweep = 1.82f * Mathf.PI;
+
+        ensoTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+            hideFlags = HideFlags.HideAndDontSave,
+            name = "Shinobi Enso"
+        };
+
+        var pixels = new Color32[size * size];
+        float half = size * 0.5f;
+        float radius = size * EnsoRingRadius;
+        float maxThickness = size * 0.028f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x + 0.5f - half;
+                float dy = y + 0.5f - half;
+                float distance = Mathf.Sqrt(dx * dx + dy * dy);
+                float t = Mathf.Repeat(Mathf.Atan2(dy, dx) - start, Mathf.PI * 2f) / sweep;
+
+                float alpha = 0f;
+                if (t <= 1f)
+                {
+                    // Thick where the brush lands, thin where it lifts.
+                    float thickness = maxThickness * Mathf.Lerp(1.4f, 0.3f, t);
+                    float edge = Mathf.Abs(distance - radius) / Mathf.Max(0.5f, thickness);
+
+                    if (edge < 1f)
+                    {
+                        // Soft ink edge, paper bite in the middle, and a stroke that runs dry.
+                        float body = Mathf.SmoothStep(1f, 0f, Mathf.Pow(edge, 1.8f));
+                        float bite = 0.86f + 0.14f * Hash(x * 31 + y, 5.7f);
+                        float dryness = Mathf.Lerp(1f, 0.34f, t * t);
+                        alpha = Mathf.Clamp01(body * bite * dryness);
+                    }
+                }
+
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+            }
+        }
+
+        ensoTexture.SetPixels32(pixels);
+        ensoTexture.Apply();
+        return ensoTexture;
+    }
+
+    /// <summary>A four-bladed shuriken, used as the bullet of a section label and as the
+    /// guard pips on the detection card.</summary>
+    public static void Shuriken(Vector2 center, float radius, Color color, float rotation = 0f)
+    {
+        Matrix4x4 previous = GUI.matrix;
+        GUIUtility.RotateAroundPivot(rotation, center);
+
+        for (int blade = 0; blade < 4; blade++)
+        {
+            Matrix4x4 before = GUI.matrix;
+            GUIUtility.RotateAroundPivot(blade * 90f, center);
+
+            // Three tapering steps read as a blade at small sizes.
+            Fill(new Rect(center.x - radius * 0.17f, center.y - radius, radius * 0.34f, radius * 0.55f), color);
+            Fill(new Rect(center.x - radius * 0.12f, center.y - radius * 0.55f, radius * 0.24f, radius * 0.35f), color);
+            Fill(new Rect(center.x - radius * 0.06f, center.y - radius * 0.28f, radius * 0.12f, radius * 0.24f), color);
+
+            GUI.matrix = before;
+        }
+
+        Fill(new Rect(center.x - radius * 0.16f, center.y - radius * 0.16f, radius * 0.32f, radius * 0.32f), color);
+        GUI.matrix = previous;
+    }
+
+    /// <summary>A scatter of ink drops, for the air around a panel.</summary>
+    public static void Splatter(Vector2 center, float radius, Color color, float k, float seed = 0f)
+    {
+        const int drops = 18;
+
+        for (int i = 0; i < drops; i++)
+        {
+            float angle = Hash(i, seed) * Mathf.PI * 2f;
+            float distance = Mathf.Sqrt(Hash(i + 21, seed)) * radius;
+            float size = Mathf.Lerp(1f, 5.5f, Hash(i + 41, seed) * Hash(i + 51, seed)) * k;
+            float alpha = color.a * Mathf.Lerp(1f, 0.3f, distance / radius) * (0.55f + 0.45f * Hash(i + 61, seed));
+
+            Fill(new Rect(center.x + Mathf.Cos(angle) * distance,
+                          center.y + Mathf.Sin(angle) * distance,
+                          size, size * 0.85f),
+                 new Color(color.r, color.g, color.b, alpha));
+        }
+    }
+
+    // ------------------------------ panels ------------------------------
+
+    /// <summary>An ink panel with a thin brush rule along the top and a blade of the state
+    /// colour down its edge, running dry towards the bottom.</summary>
     public static void Panel(Rect rect, Color accent, float k)
     {
         Fill(rect, Ink);
-        Fill(new Rect(rect.x, rect.y, rect.width, 1f * k), Hairline);
-
-        const int steps = 8;
-        float segment = rect.height / steps;
-
-        for (int i = 0; i < steps; i++)
-        {
-            float t = (i + 0.5f) / steps;
-            float alpha = accent.a * Mathf.Lerp(1f, 0.25f, t * t);
-            Fill(new Rect(rect.x, rect.y + segment * i, 2f * k, segment),
-                 new Color(accent.r, accent.g, accent.b, alpha));
-        }
+        Grain(rect, k, 0.11f, 0.37f);
+        Brush(new Rect(rect.x, rect.y, rect.width, Mathf.Max(1f, 1.2f * k)), Hairline, k, 2.1f);
+        Brush(new Rect(rect.x, rect.y, 2.4f * k, rect.height), accent, k, 5.3f);
     }
 
     /// <summary>The dim layer a modal panel sits on, over the frozen scene.</summary>
@@ -105,13 +318,14 @@ public static class GameUI
              new Color(0.008f, 0.013f, 0.018f, alpha));
     }
 
-    /// <summary>The deep panel the title, pause and result screens share: ink fill, a
-    /// full-width accent rule along the top and cut corner brackets instead of a box.</summary>
+    /// <summary>The deep panel the title, pause and result screens share: ink fill, washi
+    /// grain, a brush rule along the top and cut corner brackets instead of a box.</summary>
     public static void ModalPanel(Rect rect, Color accent, float k)
     {
         Fill(rect, InkDeep);
+        Grain(rect, k, 0.13f, 0.11f);
         Outline(rect, PanelLine, 1f * k);
-        Fill(new Rect(rect.x, rect.y, rect.width, 3f * k), accent);
+        Brush(new Rect(rect.x, rect.y, rect.width, 3f * k), accent, k, 1.3f);
 
         // An inset bracket frame, so the panel reads as a mounted scroll rather than a box.
         float inset = 9f * k;
@@ -135,21 +349,21 @@ public static class GameUI
         Fill(new Rect(right - thickness, bottom - arm, thickness, arm), bracket);
     }
 
-    /// <summary>Small overline heading with a coloured square, left or right aligned by the style.</summary>
+    /// <summary>Small overline heading with a shuriken mark, left or right aligned by the style.</summary>
     public static void SectionLabel(Rect rect, string text, Color accent, GUIStyle style, float k)
     {
         bool right = style.alignment == TextAnchor.MiddleRight || style.alignment == TextAnchor.UpperRight;
-        float mark = 5f * k;
+        float mark = 4.6f * k;
 
         if (right)
         {
-            Fill(new Rect(rect.xMax - mark, rect.center.y - mark * 0.5f, mark, mark), accent);
-            Label(new Rect(rect.x, rect.y, rect.width - mark - 7f * k, rect.height), text, style, Muted);
+            Shuriken(new Vector2(rect.xMax - mark, rect.center.y), mark, accent, 14f);
+            Label(new Rect(rect.x, rect.y, rect.width - mark * 2f - 7f * k, rect.height), text, style, Muted);
         }
         else
         {
-            Fill(new Rect(rect.x, rect.center.y - mark * 0.5f, mark, mark), accent);
-            Label(new Rect(rect.x + mark + 7f * k, rect.y, rect.width - mark - 7f * k, rect.height), text, style, Muted);
+            Shuriken(new Vector2(rect.x + mark, rect.center.y), mark, accent, 14f);
+            Label(new Rect(rect.x + mark * 2f + 7f * k, rect.y, rect.width - mark * 2f - 7f * k, rect.height), text, style, Muted);
         }
     }
 
@@ -188,7 +402,7 @@ public static class GameUI
         }
     }
 
-    /// <summary>A key glyph for control hints, drawn as a small bordered cap.
+    /// <summary>A key glyph for control hints, drawn as a small painted cap.
     /// Starts at rect.x and grows to fit the label.</summary>
     public static void Keycap(Rect rect, string key, float k)
     {
@@ -199,8 +413,9 @@ public static class GameUI
         Rect box = new Rect(rect.x, rect.y, width, rect.height);
 
         Fill(box, new Color(1f, 1f, 1f, 0.10f));
+        Grain(box, k, 0.09f, 0.6f);
         Outline(box, new Color(1f, 1f, 1f, 0.22f), 1f * k);
-        Fill(new Rect(box.x, box.yMax - 2f * k, box.width, 2f * k), new Color(1f, 1f, 1f, 0.34f));
+        Brush(new Rect(box.x, box.yMax - 2f * k, box.width, 2f * k), new Color(1f, 1f, 1f, 0.40f), k, 7.7f);
         Label(box, key, style, Paper);
     }
 
@@ -221,6 +436,7 @@ public static class GameUI
     public static void Seal(Rect rect, Color color, float k)
     {
         Fill(rect, color);
+        Grain(rect, k, 0.22f, 0.9f);
 
         float inset = Mathf.Max(2f, rect.width * 0.13f);
         Rect frame = new Rect(rect.x + inset, rect.y + inset, rect.width - inset * 2f, rect.height - inset * 2f);
@@ -244,12 +460,14 @@ public static class GameUI
         if (primary)
         {
             Fill(rect, hover ? Vermilion : new Color(0.80f, 0.23f, 0.19f, 1f));
+            Grain(rect, k, 0.11f, 4.4f);
             Fill(new Rect(rect.x, rect.yMax - 3f * k, rect.width, 3f * k), new Color(0f, 0f, 0f, 0.25f));
             Label(rect, label, style, new Color(0.04f, 0.05f, 0.06f, 1f));
         }
         else
         {
             Fill(rect, new Color(1f, 1f, 1f, hover ? 0.12f : 0.05f));
+            Grain(rect, k, 0.10f, 4.9f);
             Outline(rect, new Color(1f, 1f, 1f, hover ? 0.32f : 0.15f), 1f * k);
             Label(rect, label, style, hover ? Paper : Muted);
         }
