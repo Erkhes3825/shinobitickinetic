@@ -36,7 +36,6 @@ public class ShinobiPlayerController : MonoBehaviour
     private bool isDashing = false;
 
     [Header("Substitution jutsu")]
-    [SerializeField] private GameObject logPrefab;   // Log prefab (works even when unassigned)
     [SerializeField] private float substitutionDistance = 3.0f;
     [SerializeField] private float slowMotionDuration = 1.0f;
 
@@ -264,11 +263,8 @@ public class ShinobiPlayerController : MonoBehaviour
 
     private void PerformSubstitution()
     {
-        // 1. Spawn the log at the current position (when assigned)
-        if (logPrefab != null)
-        {
-            Instantiate(logPrefab, transform.position, transform.rotation);
-        }
+        // 1. Leave a cut wooden log where the ninja stood (built in code, so no prefab needed)
+        ShinobiVfx.SubstitutionLog(transform.position, transform.rotation);
 
         // 2. Pick the destination (behind the locked enemy, else behind the player)
         Vector3 destination;

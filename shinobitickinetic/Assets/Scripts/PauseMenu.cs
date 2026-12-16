@@ -23,9 +23,6 @@ public class PauseMenu : MonoBehaviour
     static PauseMenu instance;
     static Page page = Page.Main;
 
-    // Dimmer than the row label but still readable on the dark panel, where Muted is not.
-    static readonly Color VoiceNote = new Color(GameUI.Paper.r, GameUI.Paper.g, GameUI.Paper.b, 0.8f);
-
     float resumeTimeScale = 1f;
     string stageObjective = "Stage 01";
     string rebindingId = "";
@@ -403,12 +400,14 @@ public class PauseMenu : MonoBehaviour
         // to an engine that cannot understand them (see ShinobiVoice).
         if (ShinobiVoice.Supported)
         {
-            GameUI.Label(new Rect(rowX, voiceRowY + 44f * k, rowWidth, 16f * k),
+            GameUI.Label(new Rect(rowX, voiceRowY + 44f * k, rowWidth, 18f * k),
                          ShinobiText.T(ShinobiText.K.VoiceListening,
                                        ShinobiText.LanguageName(ShinobiVoice.Language),
                                        ShinobiVoice.RecognizerCultureName),
-                         GameUI.Style(11, FontStyle.Normal, TextAnchor.MiddleLeft), VoiceNote);
-            rowY += 22f * k;
+                         // Full Paper so it stays readable at 900p; regular sentence case keeps
+                         // it below the bold uppercase row labels.
+                         GameUI.Style(13, FontStyle.Normal, TextAnchor.MiddleLeft), GameUI.Paper);
+            rowY += 24f * k;
         }
 
         Toggle(rowX, rowY, rowWidth, k, ShinobiText.T(ShinobiText.K.Hints), GameOptions.Hints,
